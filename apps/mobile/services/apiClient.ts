@@ -1,0 +1,71 @@
+import type { ApiResponse, GpsBatchUploadResult, GpsSampleInput } from '@pact/shared';
+
+const DEFAULT_API_URL = 'http://10.0.2.2:4000/api/v1';
+
+export function getApiBaseUrl(): string {
+  return process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL;
+}
+
+async function requestJson<T>(
+  path: string,
+  options: RequestInit & { accessToken?: string },
+): Promise<T> {
+  const { accessToken, headers, ...rest } = options;
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...rest,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...headers,
+    },
+  });
+
+  const payload = (await response.json()) as ApiResponse<T>;
+  if (!response.ok || !payload.success || payload.data === undefined) {
+    throw new Error(payload.error ?? `Request failed (${response.status})`);
+  }
+  return payload.data;
+}
+
+export interface StartActivityResponse {
+  isDuplicate: boolean;
+  activitySession: {
+    id: string;
+    commitmentId: string;
+    startedAt: string;
+    status: string;
+  };
+  commitment: {
+    id: string;
+    plannedDurationSeconds: number;
+    minimumDurationSeconds: number;
+    minimumDistanceMeters: number;
+  };
+  nextSequenceNumber: number;
+}
+
+export function startActivityApi(
+  accessToken: string,
+  commitmentId: string,
+): Promise<StartActivityResponse> {
+  return requestJson<StartActivityResponse>('/activities/start', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ commitmentId }),
+  });
+}
+
+export function uploadGpsBatchApi(
+  accessToken: string,
+  activitySessionId: string,
+  points: GpsSampleInput[],
+): Promise<GpsBatchUploadResult> {
+  return requestJson<GpsBatchUploadResult>(
+    `/activities/${activitySessionId}/locations`,
+    {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ points }),
+    },
+  );
+}

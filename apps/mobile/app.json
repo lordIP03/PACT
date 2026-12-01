@@ -18,7 +18,8 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
-        "FOREGROUND_SERVICE"
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
       ]
     },
     "plugins": [
@@ -28,7 +29,9 @@
         {
           "locationAlwaysAndWhenInUsePermission": "PACT needs your location to track your run and verify your commitment. Location is only recorded during active sessions.",
           "locationAlwaysPermission": "PACT needs background location access to continue tracking your run if you lock your screen.",
-          "locationWhenInUsePermission": "PACT needs location access to track your run."
+          "locationWhenInUsePermission": "PACT needs location access to track your run.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ]
     ],

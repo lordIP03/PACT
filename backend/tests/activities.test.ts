@@ -1,0 +1,293 @@
+import request from 'supertest';
+import { ActivityStatus, CommitmentStatus } from '@prisma/client';
+import app from '../src/server';
+import { prisma } from '../src/config/prisma';
+
+const RUN_ID = Date.now();
+const USER_A_EMAIL = `act-a+${RUN_ID}@pact-test.dev`;
+const USER_B_EMAIL = `act-b+${RUN_ID}@pact-test.dev`;
+const TEST_PASSWORD = 'TestPass123!';
+
+function minutesFromNowIso(minutes: number): string {
+  return new Date(Date.now() + minutes * 60 * 1000).toISOString();
+}
+
+describe('Activities & GPS Sync API (integration)', () => {
+  let tokenA: string;
+  let tokenB: string;
+  let activeCommitmentId: string;
+  let activitySessionId: string;
+
+  beforeAll(async () => {
+    await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: USER_A_EMAIL, password: TEST_PASSWORD, name: 'GPS Runner A' });
+    await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: USER_B_EMAIL, password: TEST_PASSWORD, name: 'GPS Runner B' });
+
+    const [loginA, loginB] = await Promise.all([
+      request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: USER_A_EMAIL, password: TEST_PASSWORD }),
+      request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: USER_B_EMAIL, password: TEST_PASSWORD }),
+    ]);
+
+    tokenA = loginA.body.data.accessToken;
+    tokenB = loginB.body.data.accessToken;
+
+    await request(app)
+      .post('/api/v1/wallet/demo-topups')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ amountRupees: 200 });
+
+    // Create a commitment starting 1 minute from now, then backdate scheduledStartAt
+    // slightly into the past (within 20m grace window) to simulate active start window.
+    const createRes = await request(app)
+      .post('/api/v1/commitments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        activityType: 'running',
+        scheduledStartAt: minutesFromNowIso(5),
+        timezone: 'Asia/Kolkata',
+        plannedDurationMinutes: 30,
+        stakeAmountPaise: 2000,
+        rulesAccepted: true,
+      });
+
+    activeCommitmentId = createRes.body.data.commitment.id;
+    activitySessionId = createRes.body.data.commitment.activitySession.id;
+
+    // Move scheduledStartAt to 5 minutes ago (so now is inside 20-minute grace window)
+    const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+    await prisma.commitment.update({
+      where: { id: activeCommitmentId },
+      data: {
+        scheduledStartAt: fiveMinAgo,
+        latestStartAt: new Date(fiveMinAgo.getTime() + 20 * 60 * 1000),
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('requires authentication on all activity endpoints', async () => {
+    const r1 = await request(app)
+      .post('/api/v1/activities/start')
+      .send({ commitmentId: activeCommitmentId });
+    const r2 = await request(app)
+      .post(`/api/v1/activities/${activitySessionId}/locations`)
+      .send({ points: [] });
+    const r3 = await request(app).get(`/api/v1/activities/${activitySessionId}`);
+
+    expect(r1.status).toBe(401);
+    expect(r2.status).toBe(401);
+    expect(r3.status).toBe(401);
+  });
+
+  it('rejects starting a commitment before its scheduledStartAt', async () => {
+    const futureCommit = await request(app)
+      .post('/api/v1/commitments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        activityType: 'running',
+        scheduledStartAt: minutesFromNowIso(30),
+        timezone: 'Asia/Kolkata',
+        plannedDurationMinutes: 30,
+        stakeAmountPaise: 1000,
+        rulesAccepted: true,
+      });
+
+    const res = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ commitmentId: futureCommit.body.data.commitment.id });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('before its scheduled start');
+  });
+
+  it('rejects starting a commitment after the 20-minute grace window expires', async () => {
+    const lateCommit = await request(app)
+      .post('/api/v1/commitments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        activityType: 'running',
+        scheduledStartAt: minutesFromNowIso(10),
+        timezone: 'Asia/Kolkata',
+        plannedDurationMinutes: 30,
+        stakeAmountPaise: 1000,
+        rulesAccepted: true,
+      });
+
+    const lateId = lateCommit.body.data.commitment.id;
+    const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
+    await prisma.commitment.update({
+      where: { id: lateId },
+      data: {
+        scheduledStartAt: thirtyMinAgo,
+        latestStartAt: new Date(thirtyMinAgo.getTime() + 20 * 60 * 1000), // 10 min ago
+      },
+    });
+
+    const res = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ commitmentId: lateId });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('grace window');
+  });
+
+  it('rejects starting or accessing another user commitment/activity', async () => {
+    const startOther = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ commitmentId: activeCommitmentId });
+    expect(startOther.status).toBe(404);
+
+    const getOther = await request(app)
+      .get(`/api/v1/activities/${activitySessionId}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(getOther.status).toBe(404);
+  });
+
+  it('starts a session within the grace window and handles idempotent retry', async () => {
+    const first = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ commitmentId: activeCommitmentId });
+
+    expect(first.status).toBe(201);
+    expect(first.body.data.isDuplicate).toBe(false);
+    expect(first.body.data.activitySession.id).toBe(activitySessionId);
+    expect(first.body.data.activitySession.status).toBe(ActivityStatus.in_progress);
+    expect(first.body.data.commitment.status).toBe(CommitmentStatus.locked);
+    expect(first.body.data.nextSequenceNumber).toBe(0);
+
+    const retry = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ commitmentId: activeCommitmentId });
+
+    expect(retry.status).toBe(200);
+    expect(retry.body.data.isDuplicate).toBe(true);
+    expect(retry.body.data.nextSequenceNumber).toBe(0);
+  });
+
+  it('uploads GPS batches idempotently without duplicating points on retries or concurrency', async () => {
+    const batch1 = [
+      {
+        sequenceNumber: 0,
+        latitude: 12.9716,
+        longitude: 77.5946,
+        recordedAt: new Date(Date.now() - 20000).toISOString(),
+        accuracyMeters: 5.2,
+        speedMs: 2.7,
+      },
+      {
+        sequenceNumber: 1,
+        latitude: 12.9721,
+        longitude: 77.5951,
+        recordedAt: new Date(Date.now() - 10000).toISOString(),
+        accuracyMeters: 4.8,
+        speedMs: 2.9,
+      },
+    ];
+
+    const upload1 = await request(app)
+      .post(`/api/v1/activities/${activitySessionId}/locations`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ points: batch1 });
+
+    expect(upload1.status).toBe(200);
+    expect(upload1.body.data.acceptedSequenceNumbers).toEqual([0, 1]);
+    expect(upload1.body.data.duplicateSequenceNumbers).toEqual([]);
+    expect(upload1.body.data.totalPointsStored).toBe(2);
+
+    // Retry overlapping batch (seq 1 duplicate + seq 2 new)
+    const overlapping = [
+      batch1[1],
+      {
+        sequenceNumber: 2,
+        latitude: 12.9729,
+        longitude: 77.5958,
+        recordedAt: new Date().toISOString(),
+        accuracyMeters: 6.0,
+        speedMs: 3.1,
+      },
+    ];
+
+    const [r1, r2] = await Promise.all([
+      request(app)
+        .post(`/api/v1/activities/${activitySessionId}/locations`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ points: overlapping }),
+      request(app)
+        .post(`/api/v1/activities/${activitySessionId}/locations`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ points: overlapping }),
+    ]);
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r1.body.data.totalPointsStored).toBe(3);
+    expect(r2.body.data.totalPointsStored).toBe(3);
+
+    // Verify start retry now knows nextSequenceNumber is 3
+    const startRetry = await request(app)
+      .post('/api/v1/activities/start')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ commitmentId: activeCommitmentId });
+    expect(startRetry.body.data.nextSequenceNumber).toBe(3);
+  });
+
+  it('rejects invalid GPS coordinates and enforces ownership on GPS upload', async () => {
+    const badCoords = await request(app)
+      .post(`/api/v1/activities/${activitySessionId}/locations`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        points: [
+          {
+            sequenceNumber: 99,
+            latitude: 120, // invalid (> 90)
+            longitude: 77.5,
+            recordedAt: new Date().toISOString(),
+          },
+        ],
+      });
+    expect(badCoords.status).toBe(400);
+
+    const otherUpload = await request(app)
+      .post(`/api/v1/activities/${activitySessionId}/locations`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        points: [
+          {
+            sequenceNumber: 99,
+            latitude: 12.97,
+            longitude: 77.59,
+            recordedAt: new Date().toISOString(),
+          },
+        ],
+      });
+    expect(otherUpload.status).toBe(404);
+  });
+
+  it('retrieves activity session with ordered GPS route and lastPoint', async () => {
+    const res = await request(app)
+      .get(`/api/v1/activities/${activitySessionId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.pointCount).toBe(3);
+    expect(res.body.data.gpsPoints.map((p: any) => p.sequenceNumber)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(res.body.data.lastPoint.sequenceNumber).toBe(2);
+  });
+});

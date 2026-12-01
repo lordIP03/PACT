@@ -72,3 +72,19 @@ export interface CommitmentRules {
   cancellationCutoffHours: number;
   minimumDurationPercent: number;
 }
+
+export interface GpsSampleInput {
+  sequenceNumber: number;
+  latitude: number;
+  longitude: number;
+  recordedAt: string;
+  accuracyMeters?: number | null;
+  speedMs?: number | null;
+}
+
+export interface GpsBatchUploadResult {
+  activitySessionId: string;
+  acceptedSequenceNumbers: number[];
+  duplicateSequenceNumbers: number[];
+  totalPointsStored: number;
+}

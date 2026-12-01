@@ -10,6 +10,13 @@ export const COMMITMENT_RULES = {
   MINIMUM_DURATION_PERCENT: 75,       // 75% of planned duration
 } as const;
 
+// GPS tracking and sync configuration
+export const GPS_RULES = {
+  MAX_ACCEPTABLE_ACCURACY_METERS: 50, // Reject wildly inaccurate points from distance calc
+  MAX_BATCH_SIZE: 100,                // Max GPS samples per upload request
+  SYNC_INTERVAL_MS: 10000,            // Periodic client batch sync interval
+} as const;
+
 // Feature flags
 export const FEATURE_FLAGS = {
   DEMO_TOPUP_ENABLED: true,           // Simulated funds only — never real money

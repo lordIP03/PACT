@@ -276,3 +276,75 @@ Returns a single commitment owned by the authenticated user. Returns `404` if no
 
 ### `POST /api/v1/commitments/:id/cancel` *(Auth required)*
 Cancels a `pending` commitment before the 2-hour cutoff and releases the simulated stake back to available balance. Idempotent on already-cancelled commitments (`isDuplicate: true`). Returns `409` after the 2-hour cutoff or in non-cancellable states.
+
+---
+
+## Activities & GPS Tracking
+
+### `POST /api/v1/activities/start` *(Auth required)*
+Starts a GPS-tracked session for a commitment. Server-authoritative timestamp checks ensure the session starts between `scheduledStartAt` and `latestStartAt` (scheduled start + 20 minutes). Idempotent if already `in_progress`.
+
+**Request:**
+```json
+{
+  "commitmentId": "uuid"
+}
+```
+
+**Response `201` (started) or `200` (idempotent retry):**
+```json
+{
+  "success": true,
+  "data": {
+    "isDuplicate": false,
+    "activitySession": {
+      "id": "uuid",
+      "commitmentId": "uuid",
+      "startedAt": "2026-12-01T10:15:00.000Z",
+      "status": "in_progress"
+    },
+    "commitment": {
+      "id": "uuid",
+      "status": "locked",
+      "minimumDurationSeconds": 1350,
+      "minimumDistanceMeters": 1000
+    },
+    "nextSequenceNumber": 0
+  }
+}
+```
+
+### `POST /api/v1/activities/:id/locations` *(Auth required)*
+Idempotent batch upload of GPS samples (1–100 points per batch). Samples are deduplicated by `(activitySessionId, sequenceNumber)`.
+
+**Request:**
+```json
+{
+  "points": [
+    {
+      "sequenceNumber": 0,
+      "latitude": 12.9716,
+      "longitude": 77.5946,
+      "recordedAt": "2026-12-01T10:15:05.000Z",
+      "accuracyMeters": 6.5,
+      "speedMs": 2.8
+    }
+  ]
+}
+```
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "activitySessionId": "uuid",
+    "acceptedSequenceNumbers": [0],
+    "duplicateSequenceNumbers": [],
+    "totalPointsStored": 1
+  }
+}
+```
+
+### `GET /api/v1/activities/:id` *(Auth required)*
+Returns the activity session details, linked commitment rules, `pointCount`, `lastPoint`, and ordered `gpsPoints` for the authenticated owner.

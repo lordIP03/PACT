@@ -8,6 +8,7 @@ import { authRouter } from './modules/auth/auth.routes';
 import { usersRouter } from './modules/users/users.routes';
 import { walletRouter } from './modules/wallet/wallet.routes';
 import { commitmentsRouter } from './modules/commitments/commitments.routes';
+import { activitiesRouter } from './modules/activities/activities.routes';
 import { errorHandler } from './middleware/errorHandler';
 import { startCommitmentLockJob } from './jobs/commitmentLock.job';
 import { logger } from './utils/logger';
@@ -27,6 +28,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/wallet', walletRouter);
 app.use('/api/v1/commitments', commitmentsRouter);
+app.use('/api/v1/activities', activitiesRouter);
 
 // ─── 404 handler ─────────────────────────────────────────────────────────────
 app.use((_req, res) => {
