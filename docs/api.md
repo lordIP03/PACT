@@ -412,3 +412,44 @@ Settlement is atomic and runs exactly once per commitment (triggered automatical
 
 ### `GET /api/v1/charity/summary` *(Auth required)*
 Returns the authenticated user's simulated charity allocation total and individual allocation records.
+
+---
+
+## Technical Interruption & Admin Review
+
+### `POST /api/v1/activities/:id/report-issue` *(Auth required)*
+Reports a technical interruption within 24 hours of the incident, ingests any trailing GPS samples, preserves app lifecycle events and last recorded point in `evidenceJson`, and transitions the activity to `under_review`. Stake remains locked and is never auto-forfeited while pending review. Idempotent on duplicate reports.
+
+**Request:**
+```json
+{
+  "reason": "Phone rebooted unexpectedly at 18 minutes during the run.",
+  "trackingStoppedAt": "2026-12-01T10:33:00.000Z",
+  "appEvents": [
+    {
+      "event": "process_relaunch_after_crash",
+      "timestamp": "2026-12-01T10:35:00.000Z"
+    }
+  ],
+  "trailingPoints": []
+}
+```
+
+### `GET /api/v1/admin/reviews` *(Admin auth required — `403` for ordinary users)*
+Lists technical interruption reports filtered by `?status=pending|approved|rejected|all` (defaults to `pending`).
+
+### `GET /api/v1/admin/reviews/:id` *(Admin auth required)*
+Returns full review evidence for a report: user info, commitment details, activity metrics, ordered `gpsPoints`, `lastGpsPoint`, `evidenceJson`, and `adminReview` audit record.
+
+### `POST /api/v1/admin/reviews/:id/decision` *(Admin auth required)*
+Records an auditable `approved` or `rejected` decision with a mandatory `decisionReason` and triggers a single atomic settlement:
+- `approved`: 100% stake returned to runner (`commitment_return`)
+- `rejected`: 100% stake forfeited to charity (`commitment_forfeiture` + `CharityAllocation`)
+
+**Request:**
+```json
+{
+  "decision": "approved",
+  "decisionReason": "GPS trace confirms 1.2km and 19m before OS process kill."
+}
+```

@@ -122,3 +122,40 @@ export function finishActivityApi(
     },
   );
 }
+
+export interface ReportIssueRequest {
+  reason: string;
+  trackingStoppedAt?: string;
+  appEvents?: Array<{ event: string; timestamp: string; detail?: string }>;
+  trailingPoints?: GpsSampleInput[];
+}
+
+export interface ReportIssueResponse {
+  isDuplicate: boolean;
+  report: {
+    id: string;
+    activitySessionId: string;
+    reportedAt: string;
+    reason: string;
+    reviewStatus: string;
+  };
+  activitySession: {
+    id: string;
+    status: string;
+  };
+}
+
+export function reportTechnicalIssueApi(
+  accessToken: string,
+  activitySessionId: string,
+  payload: ReportIssueRequest,
+): Promise<ReportIssueResponse> {
+  return requestJson<ReportIssueResponse>(
+    `/activities/${activitySessionId}/report-issue`,
+    {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify(payload),
+    },
+  );
+}

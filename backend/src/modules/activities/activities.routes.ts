@@ -8,6 +8,7 @@ import {
   ingestGpsBatch,
   startActivitySession,
 } from './activities.service';
+import { reportTechnicalIssue } from '../technical-reports/technicalReports.service';
 
 export const activitiesRouter = Router();
 
@@ -147,6 +148,74 @@ activitiesRouter.post(
       );
 
       return res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * POST /api/v1/activities/:id/report-issue
+ * Reports a technical interruption within 24 hours, preserving GPS evidence
+ * and app lifecycle logs and placing the activity in `under_review`.
+ */
+activitiesRouter.post(
+  '/:id/report-issue',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const idParam = z.string().uuid().safeParse(req.params.id);
+      if (!idParam.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Invalid activity session ID.' });
+      }
+
+      const body = z
+        .object({
+          reason: z
+            .string()
+            .trim()
+            .min(5, 'Please provide a reason of at least 5 characters.')
+            .max(1000),
+          trackingStoppedAt: z.string().datetime({ offset: true }).optional(),
+          appEvents: z
+            .array(
+              z.object({
+                event: z.string().trim().min(1).max(120),
+                timestamp: z.string().datetime({ offset: true }),
+                detail: z.string().max(500).optional(),
+              }),
+            )
+            .max(50)
+            .optional(),
+          trailingPoints: z
+            .array(gpsSampleSchema)
+            .max(GPS_RULES.MAX_BATCH_SIZE)
+            .optional(),
+        })
+        .safeParse(req.body);
+
+      if (!body.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: body.error.flatten() });
+      }
+
+      const result = await reportTechnicalIssue({
+        userId: req.userId,
+        activitySessionId: idParam.data,
+        reason: body.data.reason,
+        trackingStoppedAt: body.data.trackingStoppedAt
+          ? new Date(body.data.trackingStoppedAt)
+          : undefined,
+        appEvents: body.data.appEvents ?? [],
+        trailingPoints: body.data.trailingPoints ?? [],
+      });
+
+      return res.status(result.isDuplicate ? 200 : 201).json({
         success: true,
         data: result,
       });
