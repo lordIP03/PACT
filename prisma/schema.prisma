@@ -1,0 +1,214 @@
+// PACT — Prisma Schema
+// All monetary values are stored as integer paise (1 INR = 100 paise)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum ActivityType {
+  running
+}
+
+enum CommitmentStatus {
+  pending
+  locked
+  cancelled
+  failed
+  successful
+  settled
+}
+
+enum ActivityStatus {
+  scheduled
+  in_progress
+  completed
+  successful
+  failed
+  cancelled
+  interrupted
+  under_review
+  approved
+  rejected
+}
+
+enum LedgerEntryType {
+  demo_topup
+  commitment_lock
+  commitment_return
+  commitment_forfeiture
+  cancellation_release
+}
+
+enum ReviewDecision {
+  approved
+  rejected
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id              String   @id @default(uuid())
+  supabaseId      String   @unique @map("supabase_id")
+  email           String   @unique
+  name            String?
+  isAdmin         Boolean  @default(false) @map("is_admin")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  wallet          Wallet?
+  commitments     Commitment[]
+  ledgerEntries   WalletLedgerEntry[]
+  technicalReports TechnicalIssueReport[]
+  adminReviews    AdminReview[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@map("wallets")
+}
+
+model WalletLedgerEntry {
+  id            String          @id @default(uuid())
+  userId        String          @map("user_id")
+  commitmentId  String?         @map("commitment_id")
+  entryType     LedgerEntryType @map("entry_type")
+  /// Amount in paise (integer). Positive = credit, negative = debit
+  amountPaise   Int             @map("amount_paise")
+  description   String
+  referenceId   String?         @unique @map("reference_id") // idempotency key
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  user          User            @relation(fields: [userId], references: [id])
+  commitment    Commitment?     @relation(fields: [commitmentId], references: [id])
+
+  @@index([userId])
+  @@index([commitmentId])
+  @@map("wallet_ledger_entries")
+}
+
+model Commitment {
+  id                      String           @id @default(uuid())
+  userId                  String           @map("user_id")
+  activityType            ActivityType     @default(running) @map("activity_type")
+  scheduledStartAt        DateTime         @map("scheduled_start_at")
+  timezone                String           // IANA timezone string
+  plannedDurationSeconds  Int              @map("planned_duration_seconds")
+  /// Stake in paise
+  stakeAmountPaise        Int              @map("stake_amount_paise")
+  cancellationDeadlineAt  DateTime         @map("cancellation_deadline_at")
+  latestStartAt           DateTime         @map("latest_start_at")
+  status                  CommitmentStatus @default(pending)
+  rulesAcceptedAt         DateTime?        @map("rules_accepted_at")
+  settledAt               DateTime?        @map("settled_at")
+  createdAt               DateTime         @default(now()) @map("created_at")
+  updatedAt               DateTime         @updatedAt @map("updated_at")
+
+  user                    User             @relation(fields: [userId], references: [id])
+  activitySession         ActivitySession?
+  ledgerEntries           WalletLedgerEntry[]
+  charityAllocation       CharityAllocation?
+
+  @@index([userId])
+  @@index([status])
+  @@map("commitments")
+}
+
+model ActivitySession {
+  id                       String         @id @default(uuid())
+  commitmentId             String         @unique @map("commitment_id")
+  startedAt                DateTime?      @map("started_at")
+  finishedAt               DateTime?      @map("finished_at")
+  elapsedDurationSeconds   Int?           @map("elapsed_duration_seconds")
+  distanceMeters           Float?         @map("distance_meters")
+  averageSpeedMs           Float?         @map("average_speed_ms")
+  status                   ActivityStatus @default(scheduled)
+  trackingStoppedAt        DateTime?      @map("tracking_stopped_at")
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+
+  commitment               Commitment     @relation(fields: [commitmentId], references: [id])
+  gpsPoints                GpsPoint[]
+  technicalReport          TechnicalIssueReport?
+
+  @@map("activity_sessions")
+}
+
+model GpsPoint {
+  id                String          @id @default(uuid())
+  activitySessionId String          @map("activity_session_id")
+  /// Client-assigned sequence number for ordering and dedup
+  sequenceNumber    Int             @map("sequence_number")
+  latitude          Float
+  longitude         Float
+  recordedAt        DateTime        @map("recorded_at")
+  accuracyMeters    Float?          @map("accuracy_meters")
+  speedMs           Float?          @map("speed_ms")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  activitySession   ActivitySession @relation(fields: [activitySessionId], references: [id])
+
+  @@unique([activitySessionId, sequenceNumber]) // prevents duplicate batch uploads
+  @@index([activitySessionId])
+  @@map("gps_points")
+}
+
+model CharityAllocation {
+  id            String     @id @default(uuid())
+  commitmentId  String     @unique @map("commitment_id")
+  /// Amount in paise
+  amountPaise   Int        @map("amount_paise")
+  status        String     @default("allocated") // simulated only
+  createdAt     DateTime   @default(now()) @map("created_at")
+  settledAt     DateTime?  @map("settled_at")
+
+  commitment    Commitment @relation(fields: [commitmentId], references: [id])
+
+  @@map("charity_allocations")
+}
+
+model TechnicalIssueReport {
+  id                String          @id @default(uuid())
+  activitySessionId String          @unique @map("activity_session_id")
+  userId            String          @map("user_id")
+  reportedAt        DateTime        @default(now()) @map("reported_at")
+  reason            String
+  /// JSON blob of preserved evidence (last GPS point, timestamps, app events)
+  evidenceJson      Json?           @map("evidence_json")
+  reviewStatus      String          @default("pending") @map("review_status")
+
+  activitySession   ActivitySession @relation(fields: [activitySessionId], references: [id])
+  user              User            @relation(fields: [userId], references: [id])
+  adminReview       AdminReview?
+
+  @@index([reviewStatus])
+  @@map("technical_issue_reports")
+}
+
+model AdminReview {
+  id                     String         @id @default(uuid())
+  technicalIssueReportId String         @unique @map("technical_issue_report_id")
+  adminId                String         @map("admin_id")
+  decision               ReviewDecision
+  decisionReason         String         @map("decision_reason")
+  reviewedAt             DateTime       @default(now()) @map("reviewed_at")
+
+  technicalIssueReport   TechnicalIssueReport @relation(fields: [technicalIssueReportId], references: [id])
+  admin                  User           @relation(fields: [adminId], references: [id])
+
+  @@map("admin_reviews")
+}

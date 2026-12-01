@@ -1,0 +1,32 @@
+{
+  "name": "@pact/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --ext .ts,.tsx"
+  },
+  "dependencies": {
+    "@pact/shared": "*",
+    "@tanstack/react-query": "^5.17.19",
+    "expo": "~50.0.6",
+    "expo-location": "~16.5.5",
+    "expo-router": "~3.4.6",
+    "expo-sqlite": "~13.4.0",
+    "expo-task-manager": "~11.7.2",
+    "react": "18.2.0",
+    "react-hook-form": "^7.49.3",
+    "react-native": "0.73.4",
+    "react-native-maps": "1.10.0",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.20.0",
+    "@types/react": "~18.2.45",
+    "@types/react-native": "~0.73.0",
+    "typescript": "^5.3.0"
+  }
+}

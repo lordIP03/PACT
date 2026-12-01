@@ -1,0 +1,278 @@
+# PACT API Reference
+
+Base path: `/api/v1`
+
+All monetary values are stored and returned as **integer paise** (`1 INR = 100 paise`).  
+All authenticated endpoints require `Authorization: Bearer <accessToken>`.
+
+## Standard Response Envelope
+
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+Error response:
+
+```json
+{
+  "success": false,
+  "error": "Error message or Zod validation details"
+}
+```
+
+Common status codes:
+- `400` — Validation error
+- `401` — Missing, invalid, or expired token
+- `403` — Forbidden (e.g. non-admin on admin route, or disabled feature flag)
+- `404` — Resource or route not found
+- `409` — Conflict (e.g. duplicate email)
+- `429` — Rate limit exceeded
+
+---
+
+## Health
+
+### `GET /api/v1/health`
+Returns service status and live database connectivity check.
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "service": "pact-backend",
+    "timestamp": "2026-12-01T00:00:00.000Z",
+    "version": "0.1.0",
+    "checks": {
+      "database": "ok"
+    }
+  }
+}
+```
+
+---
+
+## Authentication
+
+### `POST /api/v1/auth/register`
+Registers a new user via Supabase Auth and creates a `User` + empty `Wallet` row (zero default balance).
+
+**Request:**
+```json
+{
+  "email": "runner@example.com",
+  "password": "StrongPassword123",
+  "name": "Runner Name"
+}
+```
+
+**Response `201`:**
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "uuid",
+      "email": "runner@example.com",
+      "name": "Runner Name"
+    },
+    "message": "Registration successful. Please sign in."
+  }
+}
+```
+
+### `POST /api/v1/auth/login`
+Signs in via Supabase Auth and returns bearer tokens.
+
+**Request:**
+```json
+{
+  "email": "runner@example.com",
+  "password": "StrongPassword123"
+}
+```
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "jwt",
+    "refreshToken": "token",
+    "expiresAt": 1700000000
+  }
+}
+```
+
+### `POST /api/v1/auth/refresh`
+Exchanges a refresh token for a new session.
+
+---
+
+## Users
+
+### `GET /api/v1/users/me` *(Auth required)*
+Returns the authenticated user's profile.
+
+### `PATCH /api/v1/users/me` *(Auth required)*
+Updates permitted profile fields (`name`).
+
+---
+
+## Simulated Wallet & Ledger
+
+> All balances are **simulated** and derived dynamically from immutable `WalletLedgerEntry` rows. New users start with `0` balance.
+
+### `GET /api/v1/wallet` *(Auth required)*
+Returns the user's simulated wallet balance summary in paise.
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "availableBalancePaise": 50000,
+    "lockedBalancePaise": 0,
+    "totalReturnedPaise": 0,
+    "totalForfeitedPaise": 0,
+    "totalCharityAllocatedPaise": 0
+  }
+}
+```
+
+### `GET /api/v1/wallet/transactions` *(Auth required)*
+Returns paginated immutable ledger entries ordered newest-first.
+
+**Query params:**
+- `page` (integer >= 1, default `1`)
+- `pageSize` (integer 1–100, default `20`)
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": "uuid",
+        "entryType": "demo_topup",
+        "amountPaise": 50000,
+        "description": "[DEMO] Simulated funds added for testing. Not real money.",
+        "referenceId": "demo-topup:user-id:key",
+        "createdAt": "2026-12-01T00:00:00.000Z",
+        "commitmentId": null
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+### `POST /api/v1/wallet/demo-topups` *(Auth required, feature-flagged by `DEMO_TOPUP_ENABLED`)*
+Adds clearly labelled **simulated/demo funds** to the user's wallet. Never processes real money.
+
+**Request:**
+```json
+{
+  "amountRupees": 500,
+  "idempotencyKey": "optional-client-key"
+}
+```
+*(May alternatively supply `Idempotency-Key` HTTP header.)*
+
+**Response `201` (created) or `200` (idempotent duplicate):**
+```json
+{
+  "success": true,
+  "data": {
+    "isDuplicate": false,
+    "notice": "[DEMO] These are simulated funds only. Not real money.",
+    "entry": {
+      "id": "uuid",
+      "amountPaise": 50000,
+      "amountRupees": 500,
+      "entryType": "demo_topup",
+      "description": "[DEMO] Simulated funds added for testing. Not real money.",
+      "createdAt": "2026-12-01T00:00:00.000Z"
+    },
+    "newBalance": {
+      "availableBalancePaise": 50000,
+      "lockedBalancePaise": 0,
+      "totalReturnedPaise": 0,
+      "totalForfeitedPaise": 0,
+      "totalCharityAllocatedPaise": 0
+    }
+  }
+}
+```
+
+---
+
+## Commitments
+
+### `POST /api/v1/commitments` *(Auth required)*
+Creates a running commitment and atomically locks the simulated stake in the wallet ledger.
+
+**Request:**
+```json
+{
+  "activityType": "running",
+  "scheduledStartAt": "2026-12-02T05:30:00+05:30",
+  "timezone": "Asia/Kolkata",
+  "plannedDurationMinutes": 30,
+  "stakeAmountPaise": 5000,
+  "rulesAccepted": true,
+  "idempotencyKey": "optional-client-key"
+}
+```
+
+**Response `201` (created) or `200` (idempotent duplicate):**
+```json
+{
+  "success": true,
+  "data": {
+    "isDuplicate": false,
+    "commitment": {
+      "id": "uuid",
+      "activityType": "running",
+      "scheduledStartAt": "2026-12-02T00:00:00.000Z",
+      "timezone": "Asia/Kolkata",
+      "plannedDurationSeconds": 1800,
+      "minimumDurationSeconds": 1350,
+      "minimumDistanceMeters": 1000,
+      "stakeAmountPaise": 5000,
+      "cancellationDeadlineAt": "2026-12-01T22:00:00.000Z",
+      "latestStartAt": "2026-12-02T00:20:00.000Z",
+      "status": "pending",
+      "rulesAcceptedAt": "2026-12-01T10:00:00.000Z"
+    },
+    "wallet": {
+      "availableBalancePaise": 45000,
+      "lockedBalancePaise": 5000,
+      "totalReturnedPaise": 0,
+      "totalForfeitedPaise": 0,
+      "totalCharityAllocatedPaise": 0
+    }
+  }
+}
+```
+
+### `GET /api/v1/commitments` *(Auth required)*
+Lists the authenticated user's commitments (auto-syncs any commitments past their 2-hour cutoff to `locked`).
+
+**Query params:**
+- `status` (`pending | locked | cancelled | failed | successful | settled`, optional)
+- `page` (integer >= 1, default `1`)
+- `pageSize` (integer 1–100, default `20`)
+
+### `GET /api/v1/commitments/:id` *(Auth required)*
+Returns a single commitment owned by the authenticated user. Returns `404` if not found or owned by another user.
+
+### `POST /api/v1/commitments/:id/cancel` *(Auth required)*
+Cancels a `pending` commitment before the 2-hour cutoff and releases the simulated stake back to available balance. Idempotent on already-cancelled commitments (`isDuplicate: true`). Returns `409` after the 2-hour cutoff or in non-cancellable states.
