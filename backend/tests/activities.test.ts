@@ -503,8 +503,9 @@ describe('POST /api/v1/activities/:id/finish (integration)', () => {
     expect(dupFlags).toEqual([false, true]);
 
     expect(r1.body.data.activitySession.status).toBe(ActivityStatus.successful);
-    expect(r1.body.data.commitment.status).toBe(CommitmentStatus.successful);
+    expect(r1.body.data.commitment.status).toBe(CommitmentStatus.settled);
     expect(r1.body.data.evaluation.outcome).toBe('successful');
+    expect(r1.body.data.settlement.outcome).toBe('successful');
     expect(r1.body.data.evaluation.distanceMeters).toBeGreaterThanOrEqual(1000);
     expect(r1.body.data.evaluation.elapsedDurationSeconds).toBeGreaterThanOrEqual(900);
     expect(r1.body.data.activitySession.finishedAt).toBe(
@@ -512,7 +513,8 @@ describe('POST /api/v1/activities/:id/finish (integration)', () => {
     );
 
     const dbCommit = await prisma.commitment.findUnique({ where: { id: commitmentId } });
-    expect(dbCommit?.status).toBe(CommitmentStatus.successful);
+    expect(dbCommit?.status).toBe(CommitmentStatus.settled);
+    expect(dbCommit?.settledAt).not.toBeNull();
   });
 
   it('marks session failed when below 75% duration or below 1 km', async () => {
@@ -541,7 +543,9 @@ describe('POST /api/v1/activities/:id/finish (integration)', () => {
 
     expect(resShort.status).toBe(200);
     expect(resShort.body.data.activitySession.status).toBe(ActivityStatus.failed);
-    expect(resShort.body.data.commitment.status).toBe(CommitmentStatus.failed);
+    expect(resShort.body.data.commitment.status).toBe(CommitmentStatus.settled);
+    expect(resShort.body.data.settlement.outcome).toBe('failed');
+    expect(resShort.body.data.settlement.charityAllocation.amountPaise).toBe(2000);
 
     const shortDistanceRun = await createStartedSession(16, 20); // duration ok, < 1 km
     const resDist = await request(app)

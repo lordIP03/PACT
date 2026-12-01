@@ -8,6 +8,10 @@ import {
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../middleware/errorHandler';
 import { calculateRouteDistance } from '../../utils/gpsDistance';
+import {
+  settleCommitmentInTx,
+  SettlementResult,
+} from '../settlement/settlement.service';
 
 function httpError(statusCode: number, message: string): AppError {
   const err: AppError = new Error(message);
@@ -360,14 +364,15 @@ export async function finishActivitySession(
   finalPoints: GpsSampleInput[] = [],
   now: Date = new Date(),
 ) {
-  return prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT a.id
-      FROM activity_sessions a
-      INNER JOIN commitments c ON c.id = a.commitment_id
-      WHERE a.id = ${activitySessionId} AND c.user_id = ${userId}
-      FOR UPDATE
-    `;
+  return prisma.$transaction(
+    async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT c.id
+        FROM commitments c
+        INNER JOIN activity_sessions a ON a.commitment_id = c.id
+        WHERE a.id = ${activitySessionId} AND c.user_id = ${userId}
+        FOR UPDATE
+      `;
 
     if (locked.length === 0) {
       throw httpError(404, 'Activity session not found.');
@@ -407,11 +412,24 @@ export async function finishActivitySession(
           })
         : null;
 
+      let settlement: SettlementResult | null = null;
+      if (commitment.settledAt !== null) {
+        settlement = await settleCommitmentInTx(tx, {
+          commitmentId: commitment.id,
+          outcome:
+            session.status === ActivityStatus.successful
+              ? 'successful'
+              : 'failed',
+          now,
+        });
+      }
+
       return {
         isDuplicate: true,
         activitySession: session,
         commitment,
         evaluation,
+        settlement,
       };
     }
 
@@ -498,7 +516,7 @@ export async function finishActivitySession(
           ? CommitmentStatus.failed
           : commitment.status;
 
-    const updatedCommitment =
+    let updatedCommitment =
       nextCommitmentStatus !== commitment.status
         ? await tx.commitment.update({
             where: { id: commitment.id },
@@ -506,11 +524,28 @@ export async function finishActivitySession(
           })
         : commitment;
 
+    let settlement: SettlementResult | null = null;
+    if (evaluation.outcome !== 'interrupted') {
+      settlement = await settleCommitmentInTx(tx, {
+        commitmentId: commitment.id,
+        outcome: evaluation.outcome,
+        now,
+      });
+      updatedCommitment = {
+        ...updatedCommitment,
+        status: CommitmentStatus.settled,
+        settledAt: settlement.settledAt,
+      };
+    }
+
     return {
       isDuplicate: false,
       activitySession: updatedSession,
       commitment: updatedCommitment,
       evaluation,
+      settlement,
     };
-  });
+  },
+  { maxWait: 10000, timeout: 15000 },
+  );
 }

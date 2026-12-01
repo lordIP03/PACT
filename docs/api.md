@@ -400,3 +400,15 @@ Finalizes an `in_progress` activity session, optionally ingests trailing `finalP
   }
 }
 ```
+
+---
+
+## Settlement & Charity
+
+Settlement is atomic and runs exactly once per commitment (triggered automatically on activity completion/failure, expired no-show, or admin review decision):
+- **Successful commitment:** 100% of stake returned via `commitment_return` ledger entry (`CommitmentStatus.settled`). Zero platform fee, zero rewards.
+- **Failed commitment:** 100% of stake forfeited via `commitment_forfeiture` ledger entry and 100% recorded in `CharityAllocation` (`CommitmentStatus.settled`).
+- **Interrupted / Under Review:** Not settled automatically; stake remains locked pending technical review.
+
+### `GET /api/v1/charity/summary` *(Auth required)*
+Returns the authenticated user's simulated charity allocation total and individual allocation records.

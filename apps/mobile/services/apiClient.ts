@@ -94,6 +94,18 @@ export interface FinishActivityResponse {
     minimumDistanceMeters: number;
     averageSpeedMs: number;
   } | null;
+  settlement: {
+    isDuplicate: boolean;
+    outcome: 'successful' | 'failed';
+    settledAt: string;
+    wallet: {
+      availableBalancePaise: number;
+      lockedBalancePaise: number;
+      totalReturnedPaise: number;
+      totalForfeitedPaise: number;
+      totalCharityAllocatedPaise: number;
+    };
+  } | null;
 }
 
 export function finishActivityApi(

@@ -180,7 +180,9 @@ export async function createCommitment({
         wallet,
         isDuplicate: false,
       };
-    });
+    },
+    { maxWait: 10000, timeout: 15000 },
+    );
   } catch (err) {
     if (
       customLockRef &&
@@ -340,7 +342,9 @@ export async function cancelCommitment(
       commitment: formatCommitment(updated),
       wallet,
     };
-  });
+  },
+  { maxWait: 10000, timeout: 15000 },
+  );
 
   if (result.outcome === 'cutoff_passed') {
     throw httpError(
