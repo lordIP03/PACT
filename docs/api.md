@@ -348,3 +348,55 @@ Idempotent batch upload of GPS samples (1–100 points per batch). Samples are d
 
 ### `GET /api/v1/activities/:id` *(Auth required)*
 Returns the activity session details, linked commitment rules, `pointCount`, `lastPoint`, and ordered `gpsPoints` for the authenticated owner.
+
+### `POST /api/v1/activities/:id/finish` *(Auth required)*
+Finalizes an `in_progress` activity session, optionally ingests trailing `finalPoints` (up to 100 samples), computes server-authoritative elapsed duration, Haversine distance (filtering samples with `accuracyMeters > 50`), and average speed, and evaluates the outcome. Idempotent on already-finalized sessions.
+
+**Request:**
+```json
+{
+  "finalPoints": [
+    {
+      "sequenceNumber": 3,
+      "latitude": 12.9825,
+      "longitude": 77.5946,
+      "recordedAt": "2026-12-01T10:38:00.000Z",
+      "accuracyMeters": 7.0,
+      "speedMs": 2.4
+    }
+  ]
+}
+```
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": {
+    "isDuplicate": false,
+    "activitySession": {
+      "id": "uuid",
+      "status": "successful",
+      "startedAt": "2026-12-01T10:15:00.000Z",
+      "finishedAt": "2026-12-01T10:38:00.000Z",
+      "elapsedDurationSeconds": 1380,
+      "distanceMeters": 1212.45,
+      "averageSpeedMs": 0.88
+    },
+    "evaluation": {
+      "outcome": "successful",
+      "passedGraceWindow": true,
+      "passedDuration": true,
+      "passedDistance": true,
+      "insufficientGpsEvidence": false,
+      "elapsedDurationSeconds": 1380,
+      "minimumDurationSeconds": 1350,
+      "distanceMeters": 1212.45,
+      "minimumDistanceMeters": 1000,
+      "averageSpeedMs": 0.88,
+      "validPointCount": 4,
+      "rejectedPointCount": 0
+    }
+  }
+}
+```

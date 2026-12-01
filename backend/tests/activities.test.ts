@@ -2,6 +2,7 @@ import request from 'supertest';
 import { ActivityStatus, CommitmentStatus } from '@prisma/client';
 import app from '../src/server';
 import { prisma } from '../src/config/prisma';
+import { evaluateActivityOutcome } from '../src/modules/activities/activities.service';
 
 const RUN_ID = Date.now();
 const USER_A_EMAIL = `act-a+${RUN_ID}@pact-test.dev`;
@@ -289,5 +290,302 @@ describe('Activities & GPS Sync API (integration)', () => {
       0, 1, 2,
     ]);
     expect(res.body.data.lastPoint.sequenceNumber).toBe(2);
+  });
+});
+
+describe('evaluateActivityOutcome (unit)', () => {
+  const scheduledStartAt = new Date('2026-12-10T05:30:00.000Z');
+  const latestStartAt = new Date('2026-12-10T05:50:00.000Z');
+
+  it('passes when started in grace window, >= 75% duration (walking/breaks allowed), and >= 1 km', () => {
+    const res = evaluateActivityOutcome({
+      startedAt: new Date('2026-12-10T05:45:00.000Z'),
+      scheduledStartAt,
+      latestStartAt,
+      plannedDurationSeconds: 1800, // 30 min -> 1350s min
+      elapsedDurationSeconds: 1350, // exact 75%, even at walking speed
+      distanceMeters: 1000,
+      validPointCount: 10,
+      rejectedPointCount: 0,
+      averageSpeedMs: 0.74,
+    });
+
+    expect(res.outcome).toBe('successful');
+    expect(res.passedGraceWindow).toBe(true);
+    expect(res.passedDuration).toBe(true);
+    expect(res.passedDistance).toBe(true);
+  });
+
+  it('fails when elapsed duration is below 75%', () => {
+    const res = evaluateActivityOutcome({
+      startedAt: new Date('2026-12-10T05:35:00.000Z'),
+      scheduledStartAt,
+      latestStartAt,
+      plannedDurationSeconds: 1800,
+      elapsedDurationSeconds: 1349,
+      distanceMeters: 1500,
+      validPointCount: 10,
+      rejectedPointCount: 0,
+      averageSpeedMs: 1.11,
+    });
+
+    expect(res.outcome).toBe('failed');
+    expect(res.passedDuration).toBe(false);
+  });
+
+  it('fails when valid GPS points exist but total distance is below 1 km', () => {
+    const res = evaluateActivityOutcome({
+      startedAt: new Date('2026-12-10T05:35:00.000Z'),
+      scheduledStartAt,
+      latestStartAt,
+      plannedDurationSeconds: 1800,
+      elapsedDurationSeconds: 1500,
+      distanceMeters: 850,
+      validPointCount: 8,
+      rejectedPointCount: 0,
+      averageSpeedMs: 0.57,
+    });
+
+    expect(res.outcome).toBe('failed');
+    expect(res.passedDistance).toBe(false);
+  });
+
+  it('routes to interrupted (not failed) when duration >= 75% but usable GPS is missing', () => {
+    const res = evaluateActivityOutcome({
+      startedAt: new Date('2026-12-10T05:35:00.000Z'),
+      scheduledStartAt,
+      latestStartAt,
+      plannedDurationSeconds: 1800,
+      elapsedDurationSeconds: 1500,
+      distanceMeters: 0,
+      validPointCount: 1,
+      rejectedPointCount: 5,
+      averageSpeedMs: 0,
+    });
+
+    expect(res.outcome).toBe('interrupted');
+    expect(res.insufficientGpsEvidence).toBe(true);
+  });
+});
+
+describe('POST /api/v1/activities/:id/finish (integration)', () => {
+  const FINISH_EMAIL = `act-finish+${RUN_ID}@pact-test.dev`;
+  const OTHER_EMAIL = `act-finish-other+${RUN_ID}@pact-test.dev`;
+  let token: string;
+  let otherToken: string;
+
+  async function createStartedSession(minutesAgoStarted: number, plannedMinutes = 20) {
+    const createRes = await request(app)
+      .post('/api/v1/commitments')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        activityType: 'running',
+        scheduledStartAt: minutesFromNowIso(5),
+        timezone: 'Asia/Kolkata',
+        plannedDurationMinutes: plannedMinutes,
+        stakeAmountPaise: 2000,
+        rulesAccepted: true,
+      });
+
+    const cId = createRes.body.data.commitment.id;
+    const sId = createRes.body.data.commitment.activitySession.id;
+
+    const scheduledAt = new Date(Date.now() - (minutesAgoStarted + 2) * 60 * 1000);
+    await prisma.commitment.update({
+      where: { id: cId },
+      data: {
+        status: CommitmentStatus.locked,
+        scheduledStartAt: scheduledAt,
+        latestStartAt: new Date(scheduledAt.getTime() + 20 * 60 * 1000),
+      },
+    });
+
+    await prisma.activitySession.update({
+      where: { id: sId },
+      data: {
+        status: ActivityStatus.in_progress,
+        startedAt: new Date(Date.now() - minutesAgoStarted * 60 * 1000),
+      },
+    });
+
+    return { commitmentId: cId, sessionId: sId };
+  }
+
+  beforeAll(async () => {
+    await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: FINISH_EMAIL, password: TEST_PASSWORD, name: 'Finisher' });
+    await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: OTHER_EMAIL, password: TEST_PASSWORD, name: 'Other' });
+
+    const [l1, l2] = await Promise.all([
+      request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: FINISH_EMAIL, password: TEST_PASSWORD }),
+      request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: OTHER_EMAIL, password: TEST_PASSWORD }),
+    ]);
+
+    token = l1.body.data.accessToken;
+    otherToken = l2.body.data.accessToken;
+
+    await request(app)
+      .post('/api/v1/wallet/demo-topups')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ amountRupees: 200 });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('requires auth and enforces ownership on finish', async () => {
+    const { sessionId } = await createStartedSession(16, 20);
+
+    const noAuth = await request(app).post(`/api/v1/activities/${sessionId}/finish`);
+    expect(noAuth.status).toBe(401);
+
+    const wrongUser = await request(app)
+      .post(`/api/v1/activities/${sessionId}/finish`)
+      .set('Authorization', `Bearer ${otherToken}`);
+    expect(wrongUser.status).toBe(404);
+  });
+
+  it('finalizes a qualifying session with trailing finalPoints and is idempotent under concurrent calls', async () => {
+    const { commitmentId, sessionId } = await createStartedSession(16, 20); // 16m >= 15m (75% of 20m)
+
+    // Upload initial point
+    await request(app)
+      .post(`/api/v1/activities/${sessionId}/locations`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        points: [
+          {
+            sequenceNumber: 0,
+            latitude: 12.9716,
+            longitude: 77.5946,
+            recordedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+            accuracyMeters: 6,
+          },
+        ],
+      });
+
+    // Send trailing ~1.11 km point with /finish concurrently
+    const finishPayload = {
+      finalPoints: [
+        {
+          sequenceNumber: 1,
+          latitude: 12.9816, // ~1111 m north
+          longitude: 77.5946,
+          recordedAt: new Date().toISOString(),
+          accuracyMeters: 5,
+        },
+      ],
+    };
+
+    const [r1, r2] = await Promise.all([
+      request(app)
+        .post(`/api/v1/activities/${sessionId}/finish`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(finishPayload),
+      request(app)
+        .post(`/api/v1/activities/${sessionId}/finish`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(finishPayload),
+    ]);
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+
+    const dupFlags = [r1.body.data.isDuplicate, r2.body.data.isDuplicate].sort();
+    expect(dupFlags).toEqual([false, true]);
+
+    expect(r1.body.data.activitySession.status).toBe(ActivityStatus.successful);
+    expect(r1.body.data.commitment.status).toBe(CommitmentStatus.successful);
+    expect(r1.body.data.evaluation.outcome).toBe('successful');
+    expect(r1.body.data.evaluation.distanceMeters).toBeGreaterThanOrEqual(1000);
+    expect(r1.body.data.evaluation.elapsedDurationSeconds).toBeGreaterThanOrEqual(900);
+    expect(r1.body.data.activitySession.finishedAt).toBe(
+      r2.body.data.activitySession.finishedAt,
+    );
+
+    const dbCommit = await prisma.commitment.findUnique({ where: { id: commitmentId } });
+    expect(dbCommit?.status).toBe(CommitmentStatus.successful);
+  });
+
+  it('marks session failed when below 75% duration or below 1 km', async () => {
+    const shortRun = await createStartedSession(5, 20); // 5m < 15m
+    const resShort = await request(app)
+      .post(`/api/v1/activities/${shortRun.sessionId}/finish`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        finalPoints: [
+          {
+            sequenceNumber: 0,
+            latitude: 12.9716,
+            longitude: 77.5946,
+            recordedAt: new Date(Date.now() - 60000).toISOString(),
+            accuracyMeters: 5,
+          },
+          {
+            sequenceNumber: 1,
+            latitude: 12.9816,
+            longitude: 77.5946,
+            recordedAt: new Date().toISOString(),
+            accuracyMeters: 5,
+          },
+        ],
+      });
+
+    expect(resShort.status).toBe(200);
+    expect(resShort.body.data.activitySession.status).toBe(ActivityStatus.failed);
+    expect(resShort.body.data.commitment.status).toBe(CommitmentStatus.failed);
+
+    const shortDistanceRun = await createStartedSession(16, 20); // duration ok, < 1 km
+    const resDist = await request(app)
+      .post(`/api/v1/activities/${shortDistanceRun.sessionId}/finish`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        finalPoints: [
+          {
+            sequenceNumber: 0,
+            latitude: 12.9716,
+            longitude: 77.5946,
+            recordedAt: new Date(Date.now() - 60000).toISOString(),
+            accuracyMeters: 5,
+          },
+          {
+            sequenceNumber: 1,
+            latitude: 12.9736, // ~222 m
+            longitude: 77.5946,
+            recordedAt: new Date().toISOString(),
+            accuracyMeters: 5,
+          },
+        ],
+      });
+
+    expect(resDist.status).toBe(200);
+    expect(resDist.body.data.activitySession.status).toBe(ActivityStatus.failed);
+    expect(resDist.body.data.evaluation.passedDuration).toBe(true);
+    expect(resDist.body.data.evaluation.passedDistance).toBe(false);
+  });
+
+  it('routes to interrupted (not failed) when duration >= 75% but GPS evidence is missing', async () => {
+    const { commitmentId, sessionId } = await createStartedSession(16, 20);
+
+    const res = await request(app)
+      .post(`/api/v1/activities/${sessionId}/finish`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.activitySession.status).toBe(ActivityStatus.interrupted);
+    expect(res.body.data.evaluation.outcome).toBe('interrupted');
+    expect(res.body.data.commitment.status).toBe(CommitmentStatus.locked);
+
+    const dbCommit = await prisma.commitment.findUnique({ where: { id: commitmentId } });
+    expect(dbCommit?.status).toBe(CommitmentStatus.locked);
   });
 });

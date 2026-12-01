@@ -69,3 +69,44 @@ export function uploadGpsBatchApi(
     },
   );
 }
+
+export interface FinishActivityResponse {
+  isDuplicate: boolean;
+  activitySession: {
+    id: string;
+    commitmentId: string;
+    startedAt: string;
+    finishedAt: string;
+    elapsedDurationSeconds: number;
+    distanceMeters: number;
+    averageSpeedMs: number;
+    status: string;
+  };
+  evaluation: {
+    outcome: 'successful' | 'failed' | 'interrupted';
+    passedGraceWindow: boolean;
+    passedDuration: boolean;
+    passedDistance: boolean;
+    insufficientGpsEvidence: boolean;
+    elapsedDurationSeconds: number;
+    minimumDurationSeconds: number;
+    distanceMeters: number;
+    minimumDistanceMeters: number;
+    averageSpeedMs: number;
+  } | null;
+}
+
+export function finishActivityApi(
+  accessToken: string,
+  activitySessionId: string,
+  finalPoints: GpsSampleInput[] = [],
+): Promise<FinishActivityResponse> {
+  return requestJson<FinishActivityResponse>(
+    `/activities/${activitySessionId}/finish`,
+    {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ finalPoints }),
+    },
+  );
+}

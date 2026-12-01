@@ -3,11 +3,17 @@ import { GPS_RULES, type GpsSampleInput } from '@pact/shared';
 import {
   getLocalActiveSession,
   getLocalSessionStats,
+  getUnsyncedGpsPoints,
+  markGpsPointsSynced,
   saveLocalActiveSession,
   updateLocalSessionStatus,
   type LocalActiveSession,
 } from '@/storage/gpsDatabase';
-import { startActivityApi } from '@/services/apiClient';
+import {
+  finishActivityApi,
+  startActivityApi,
+  type FinishActivityResponse,
+} from '@/services/apiClient';
 import {
   checkTrackingPermissions,
   requestTrackingPermissions,
@@ -107,17 +113,43 @@ export function useActiveTracking(accessToken: string | null) {
     [accessToken, refreshLocalState],
   );
 
-  const flushAndStopTracking = useCallback(async () => {
+  const flushAndStopTracking = useCallback(async (): Promise<FinishActivityResponse | null> => {
     await stopBackgroundGpsTracking();
-    if (!session) return;
+    if (!session) return null;
 
+    if (!accessToken) {
+      await updateLocalSessionStatus(session.sessionId, 'finished');
+      await refreshLocalState();
+      return null;
+    }
+
+    // Drain any bulk unsynced batches first, leaving <= MAX_BATCH_SIZE for /finish
     try {
       await syncSessionGpsPoints(session.sessionId, accessToken);
     } catch {
-      // Unsynced samples remain preserved in SQLite
+      // Fall through to try sending remaining points directly with /finish
     }
+
+    const remaining = await getUnsyncedGpsPoints(
+      session.sessionId,
+      GPS_RULES.MAX_BATCH_SIZE,
+    );
+    const finished = await finishActivityApi(
+      accessToken,
+      session.sessionId,
+      remaining,
+    );
+
+    if (remaining.length > 0) {
+      await markGpsPointsSynced(
+        session.sessionId,
+        remaining.map((p) => p.sequenceNumber),
+      );
+    }
+
     await updateLocalSessionStatus(session.sessionId, 'finished');
     await refreshLocalState();
+    return finished;
   }, [session, accessToken, refreshLocalState]);
 
   return {

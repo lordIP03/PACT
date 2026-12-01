@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GPS_RULES } from '@pact/shared';
 import { verifyToken } from '../../middleware/auth';
 import {
+  finishActivitySession,
   getActivitySession,
   ingestGpsBatch,
   startActivitySession,
@@ -93,6 +94,56 @@ activitiesRouter.post(
         req.userId,
         idParam.data,
         body.data.points,
+      );
+
+      return res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * POST /api/v1/activities/:id/finish
+ * Finalizes the activity session, optionally ingests trailing GPS points,
+ * and computes duration, distance, speed, and outcome.
+ */
+activitiesRouter.post(
+  '/:id/finish',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const idParam = z.string().uuid().safeParse(req.params.id);
+      if (!idParam.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Invalid activity session ID.' });
+      }
+
+      const body = z
+        .object({
+          finalPoints: z
+            .array(gpsSampleSchema)
+            .max(
+              GPS_RULES.MAX_BATCH_SIZE,
+              `Maximum ${GPS_RULES.MAX_BATCH_SIZE} final GPS points allowed`,
+            )
+            .optional(),
+        })
+        .safeParse(req.body ?? {});
+
+      if (!body.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: body.error.flatten() });
+      }
+
+      const result = await finishActivitySession(
+        req.userId,
+        idParam.data,
+        body.data.finalPoints ?? [],
       );
 
       return res.status(200).json({

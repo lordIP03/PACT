@@ -7,6 +7,7 @@ import {
 } from '@pact/shared';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../middleware/errorHandler';
+import { calculateRouteDistance } from '../../utils/gpsDistance';
 
 function httpError(statusCode: number, message: string): AppError {
   const err: AppError = new Error(message);
@@ -263,4 +264,253 @@ export async function getActivitySession(
     lastPoint: gpsPoints.length > 0 ? gpsPoints[gpsPoints.length - 1] : null,
     gpsPoints,
   };
+}
+
+export interface ActivityEvaluation {
+  outcome: 'successful' | 'failed' | 'interrupted';
+  passedGraceWindow: boolean;
+  passedDuration: boolean;
+  passedDistance: boolean;
+  insufficientGpsEvidence: boolean;
+  elapsedDurationSeconds: number;
+  minimumDurationSeconds: number;
+  distanceMeters: number;
+  minimumDistanceMeters: number;
+  averageSpeedMs: number;
+  validPointCount: number;
+  rejectedPointCount: number;
+}
+
+/**
+ * Pure rule evaluation for finishing a running session.
+ * Routes sessions that met duration (>=75%) but lack usable GPS (<2 valid points)
+ * to `interrupted` rather than auto-forfeiting.
+ */
+export function evaluateActivityOutcome(params: {
+  startedAt: Date;
+  scheduledStartAt: Date;
+  latestStartAt: Date;
+  plannedDurationSeconds: number;
+  elapsedDurationSeconds: number;
+  distanceMeters: number;
+  validPointCount: number;
+  rejectedPointCount: number;
+  averageSpeedMs: number;
+}): ActivityEvaluation {
+  const minimumDurationSeconds = calculateMinimumDurationSeconds(
+    params.plannedDurationSeconds,
+  );
+  const minimumDistanceMeters = COMMITMENT_RULES.MINIMUM_DISTANCE_METERS;
+
+  const passedGraceWindow =
+    params.startedAt >= params.scheduledStartAt &&
+    params.startedAt <= params.latestStartAt;
+  const passedDuration =
+    params.elapsedDurationSeconds >= minimumDurationSeconds;
+  const insufficientGpsEvidence = params.validPointCount < 2;
+  const passedDistance =
+    !insufficientGpsEvidence && params.distanceMeters >= minimumDistanceMeters;
+
+  let outcome: ActivityEvaluation['outcome'];
+  if (!passedGraceWindow || !passedDuration) {
+    outcome = 'failed';
+  } else if (insufficientGpsEvidence) {
+    outcome = 'interrupted';
+  } else if (passedDistance) {
+    outcome = 'successful';
+  } else {
+    outcome = 'failed';
+  }
+
+  return {
+    outcome,
+    passedGraceWindow,
+    passedDuration,
+    passedDistance,
+    insufficientGpsEvidence,
+    elapsedDurationSeconds: params.elapsedDurationSeconds,
+    minimumDurationSeconds,
+    distanceMeters: params.distanceMeters,
+    minimumDistanceMeters,
+    averageSpeedMs: params.averageSpeedMs,
+    validPointCount: params.validPointCount,
+    rejectedPointCount: params.rejectedPointCount,
+  };
+}
+
+const FINALIZED_ACTIVITY_STATUSES = new Set<ActivityStatus>([
+  ActivityStatus.completed,
+  ActivityStatus.successful,
+  ActivityStatus.failed,
+  ActivityStatus.interrupted,
+  ActivityStatus.under_review,
+  ActivityStatus.approved,
+  ActivityStatus.rejected,
+]);
+
+/**
+ * Finalizes an active running session, optionally ingests any trailing unsynced
+ * GPS samples, computes server-authoritative elapsed duration, distance, and
+ * average speed, and records the activity/commitment outcome.
+ * Idempotent: repeated calls return the existing finalized state without mutation.
+ */
+export async function finishActivitySession(
+  userId: string,
+  activitySessionId: string,
+  finalPoints: GpsSampleInput[] = [],
+  now: Date = new Date(),
+) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT a.id
+      FROM activity_sessions a
+      INNER JOIN commitments c ON c.id = a.commitment_id
+      WHERE a.id = ${activitySessionId} AND c.user_id = ${userId}
+      FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw httpError(404, 'Activity session not found.');
+    }
+
+    const session = await tx.activitySession.findUnique({
+      where: { id: activitySessionId },
+      include: { commitment: true },
+    });
+
+    if (!session) {
+      throw httpError(404, 'Activity session not found.');
+    }
+
+    const commitment = session.commitment;
+
+    if (FINALIZED_ACTIVITY_STATUSES.has(session.status)) {
+      const gpsPoints = await tx.gpsPoint.findMany({
+        where: { activitySessionId },
+        orderBy: { sequenceNumber: 'asc' },
+      });
+      const dist = calculateRouteDistance(gpsPoints);
+      const elapsed = session.elapsedDurationSeconds ?? 0;
+      const avgSpeed = session.averageSpeedMs ?? 0;
+
+      const evaluation = session.startedAt
+        ? evaluateActivityOutcome({
+            startedAt: session.startedAt,
+            scheduledStartAt: commitment.scheduledStartAt,
+            latestStartAt: commitment.latestStartAt,
+            plannedDurationSeconds: commitment.plannedDurationSeconds,
+            elapsedDurationSeconds: elapsed,
+            distanceMeters: session.distanceMeters ?? dist.distanceMeters,
+            validPointCount: dist.validPointCount,
+            rejectedPointCount: dist.rejectedPointCount,
+            averageSpeedMs: avgSpeed,
+          })
+        : null;
+
+      return {
+        isDuplicate: true,
+        activitySession: session,
+        commitment,
+        evaluation,
+      };
+    }
+
+    if (session.status !== ActivityStatus.in_progress || !session.startedAt) {
+      throw httpError(
+        409,
+        `Activity session cannot be finished from status "${session.status}".`,
+      );
+    }
+
+    // Ingest any remaining unsynchronized GPS samples idempotently
+    if (finalPoints.length > 0) {
+      const uniqueMap = new Map<number, GpsSampleInput>();
+      for (const pt of finalPoints) {
+        if (!uniqueMap.has(pt.sequenceNumber)) {
+          uniqueMap.set(pt.sequenceNumber, pt);
+        }
+      }
+      await tx.gpsPoint.createMany({
+        data: Array.from(uniqueMap.values()).map((pt) => ({
+          activitySessionId,
+          sequenceNumber: pt.sequenceNumber,
+          latitude: pt.latitude,
+          longitude: pt.longitude,
+          recordedAt: new Date(pt.recordedAt),
+          accuracyMeters: pt.accuracyMeters ?? null,
+          speedMs: pt.speedMs ?? null,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    const gpsPoints = await tx.gpsPoint.findMany({
+      where: { activitySessionId },
+      orderBy: { sequenceNumber: 'asc' },
+    });
+
+    const elapsedDurationSeconds = Math.max(
+      0,
+      Math.floor((now.getTime() - session.startedAt.getTime()) / 1000),
+    );
+    const dist = calculateRouteDistance(gpsPoints);
+    const averageSpeedMs =
+      elapsedDurationSeconds > 0
+        ? Math.round((dist.distanceMeters / elapsedDurationSeconds) * 100) / 100
+        : 0;
+
+    const evaluation = evaluateActivityOutcome({
+      startedAt: session.startedAt,
+      scheduledStartAt: commitment.scheduledStartAt,
+      latestStartAt: commitment.latestStartAt,
+      plannedDurationSeconds: commitment.plannedDurationSeconds,
+      elapsedDurationSeconds,
+      distanceMeters: dist.distanceMeters,
+      validPointCount: dist.validPointCount,
+      rejectedPointCount: dist.rejectedPointCount,
+      averageSpeedMs,
+    });
+
+    const nextActivityStatus =
+      evaluation.outcome === 'successful'
+        ? ActivityStatus.successful
+        : evaluation.outcome === 'interrupted'
+          ? ActivityStatus.interrupted
+          : ActivityStatus.failed;
+
+    const updatedSession = await tx.activitySession.update({
+      where: { id: activitySessionId },
+      data: {
+        finishedAt: now,
+        elapsedDurationSeconds,
+        distanceMeters: dist.distanceMeters,
+        averageSpeedMs,
+        status: nextActivityStatus,
+        trackingStoppedAt:
+          nextActivityStatus === ActivityStatus.interrupted ? now : null,
+      },
+    });
+
+    const nextCommitmentStatus =
+      evaluation.outcome === 'successful'
+        ? CommitmentStatus.successful
+        : evaluation.outcome === 'failed'
+          ? CommitmentStatus.failed
+          : commitment.status;
+
+    const updatedCommitment =
+      nextCommitmentStatus !== commitment.status
+        ? await tx.commitment.update({
+            where: { id: commitment.id },
+            data: { status: nextCommitmentStatus },
+          })
+        : commitment;
+
+    return {
+      isDuplicate: false,
+      activitySession: updatedSession,
+      commitment: updatedCommitment,
+      evaluation,
+    };
+  });
 }
