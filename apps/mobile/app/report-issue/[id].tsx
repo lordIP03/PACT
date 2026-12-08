@@ -1,9 +1,12 @@
 import { ScrollView, StyleSheet } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ReportIssueForm } from '@/components/ReportIssueForm';
+import { useAuth } from '@/features/auth/AuthContext';
+import { COLORS } from '@/constants/theme';
 
 export default function ReportIssueScreen() {
-  const { id, token } = useLocalSearchParams<{ id: string; token?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { accessToken } = useAuth();
 
   return (
     <ScrollView
@@ -14,7 +17,8 @@ export default function ReportIssueScreen() {
       {id ? (
         <ReportIssueForm
           activitySessionId={id}
-          accessToken={token ?? null}
+          accessToken={accessToken}
+          onSubmitted={() => router.replace(`/activity/result/${id}` as never)}
         />
       ) : null}
     </ScrollView>
@@ -24,7 +28,7 @@ export default function ReportIssueScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F2EBDD',
+    backgroundColor: COLORS.ivory,
   },
   content: {
     padding: 20,

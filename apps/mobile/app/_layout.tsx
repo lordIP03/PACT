@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/services/backgroundLocation';
+import { AuthProvider } from '@/features/auth/AuthContext';
+import { COLORS } from '@/constants/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -11,14 +13,20 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: '#173F35' },
-          headerTintColor: '#F2EBDD',
-          headerTitleStyle: { fontWeight: 'bold' },
-          contentStyle: { backgroundColor: '#F2EBDD' },
-        }}
-      />
+      <AuthProvider>
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: COLORS.forest },
+            headerTintColor: COLORS.ivory,
+            headerTitleStyle: { fontWeight: '700' },
+            contentStyle: { backgroundColor: COLORS.ivory },
+          }}
+        >
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        </Stack>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

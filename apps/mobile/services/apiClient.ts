@@ -1,4 +1,10 @@
-import type { ApiResponse, GpsBatchUploadResult, GpsSampleInput } from '@pact/shared';
+import type {
+  ApiResponse,
+  GpsBatchUploadResult,
+  GpsSampleInput,
+  PaginatedResponse,
+  WalletSummary,
+} from '@pact/shared';
 
 const DEFAULT_API_URL = 'http://10.0.2.2:4000/api/v1';
 
@@ -6,9 +12,27 @@ export function getApiBaseUrl(): string {
   return process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL;
 }
 
+function formatApiError(errorField: unknown, fallbackStatus: number): string {
+  if (typeof errorField === 'string' && errorField.length > 0) {
+    return errorField;
+  }
+  if (errorField && typeof errorField === 'object') {
+    const obj = errorField as {
+      formErrors?: string[];
+      fieldErrors?: Record<string, string[]>;
+    };
+    const msgs = [
+      ...(obj.formErrors ?? []),
+      ...Object.values(obj.fieldErrors ?? {}).flat(),
+    ];
+    if (msgs.length > 0) return msgs.join(' ');
+  }
+  return `Request failed (${fallbackStatus})`;
+}
+
 async function requestJson<T>(
   path: string,
-  options: RequestInit & { accessToken?: string },
+  options: RequestInit & { accessToken?: string } = {},
 ): Promise<T> {
   const { accessToken, headers, ...rest } = options;
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -22,10 +46,188 @@ async function requestJson<T>(
 
   const payload = (await response.json()) as ApiResponse<T>;
   if (!response.ok || !payload.success || payload.data === undefined) {
-    throw new Error(payload.error ?? `Request failed (${response.status})`);
+    throw new Error(formatApiError(payload.error, response.status));
   }
   return payload.data;
 }
+
+// ─── Auth & Profile ──────────────────────────────────────────────────────────
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string | null;
+  createdAt: string;
+  isAdmin?: boolean;
+}
+
+export interface AuthTokensResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt?: number;
+}
+
+export function registerApi(body: {
+  email: string;
+  password: string;
+  name?: string;
+}) {
+  return requestJson<{ user: UserProfile; message: string }>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function loginApi(body: { email: string; password: string }) {
+  return requestJson<AuthTokensResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function refreshSessionApi(refreshToken: string) {
+  return requestJson<AuthTokensResponse>('/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export function getMeApi(accessToken: string) {
+  return requestJson<{ user: UserProfile }>('/users/me', { accessToken });
+}
+
+// ─── Wallet & Charity ────────────────────────────────────────────────────────
+
+export interface LedgerEntryItem {
+  id: string;
+  entryType: string;
+  amountPaise: number;
+  description: string;
+  referenceId: string | null;
+  createdAt: string;
+  commitmentId: string | null;
+}
+
+export function getWalletApi(accessToken: string) {
+  return requestJson<WalletSummary>('/wallet', { accessToken });
+}
+
+export function getWalletTransactionsApi(
+  accessToken: string,
+  page = 1,
+  pageSize = 30,
+) {
+  return requestJson<PaginatedResponse<LedgerEntryItem>>(
+    `/wallet/transactions?page=${page}&pageSize=${pageSize}`,
+    { accessToken },
+  );
+}
+
+export function demoTopupApi(
+  accessToken: string,
+  amountRupees: number,
+  idempotencyKey?: string,
+) {
+  return requestJson<{
+    isDuplicate: boolean;
+    notice: string;
+    newBalance: WalletSummary;
+  }>('/wallet/demo-topups', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ amountRupees, idempotencyKey }),
+  });
+}
+
+export function getCharitySummaryApi(accessToken: string) {
+  return requestJson<{
+    totalCharityAllocatedPaise: number;
+    notice: string;
+    allocations: Array<{
+      id: string;
+      commitmentId: string;
+      amountPaise: number;
+      status: string;
+      createdAt: string;
+    }>;
+  }>('/charity/summary', { accessToken });
+}
+
+// ─── Commitments ─────────────────────────────────────────────────────────────
+
+export interface CommitmentItem {
+  id: string;
+  activityType: 'running';
+  scheduledStartAt: string;
+  timezone: string;
+  plannedDurationSeconds: number;
+  minimumDurationSeconds: number;
+  minimumDistanceMeters: number;
+  stakeAmountPaise: number;
+  cancellationDeadlineAt: string;
+  latestStartAt: string;
+  status: string;
+  settledAt: string | null;
+  activitySession: {
+    id: string;
+    status: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+    elapsedDurationSeconds: number | null;
+    distanceMeters: number | null;
+    averageSpeedMs: number | null;
+  } | null;
+}
+
+export function createCommitmentApi(
+  accessToken: string,
+  payload: {
+    activityType: 'running';
+    scheduledStartAt: string;
+    timezone: string;
+    plannedDurationMinutes: number;
+    stakeAmountPaise: number;
+    rulesAccepted: true;
+    idempotencyKey?: string;
+  },
+) {
+  return requestJson<{
+    isDuplicate: boolean;
+    commitment: CommitmentItem;
+    wallet: WalletSummary;
+  }>('/commitments', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listCommitmentsApi(accessToken: string, page = 1, pageSize = 50) {
+  return requestJson<PaginatedResponse<CommitmentItem>>(
+    `/commitments?page=${page}&pageSize=${pageSize}`,
+    { accessToken },
+  );
+}
+
+export function getCommitmentApi(accessToken: string, commitmentId: string) {
+  return requestJson<{ commitment: CommitmentItem }>(
+    `/commitments/${commitmentId}`,
+    { accessToken },
+  );
+}
+
+export function cancelCommitmentApi(accessToken: string, commitmentId: string) {
+  return requestJson<{
+    isDuplicate: boolean;
+    commitment: CommitmentItem;
+    wallet: WalletSummary;
+  }>(`/commitments/${commitmentId}/cancel`, {
+    method: 'POST',
+    accessToken,
+  });
+}
+
+// ─── Activities & GPS ────────────────────────────────────────────────────────
 
 export interface StartActivityResponse {
   isDuplicate: boolean;
@@ -98,13 +300,7 @@ export interface FinishActivityResponse {
     isDuplicate: boolean;
     outcome: 'successful' | 'failed';
     settledAt: string;
-    wallet: {
-      availableBalancePaise: number;
-      lockedBalancePaise: number;
-      totalReturnedPaise: number;
-      totalForfeitedPaise: number;
-      totalCharityAllocatedPaise: number;
-    };
+    wallet: WalletSummary;
   } | null;
 }
 
@@ -120,6 +316,36 @@ export function finishActivityApi(
       accessToken,
       body: JSON.stringify({ finalPoints }),
     },
+  );
+}
+
+export interface ActivityDetailResponse {
+  activitySession: {
+    id: string;
+    commitmentId: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+    elapsedDurationSeconds: number | null;
+    distanceMeters: number | null;
+    averageSpeedMs: number | null;
+    status: string;
+    trackingStoppedAt: string | null;
+    technicalReport: {
+      id: string;
+      reportedAt: string;
+      reason: string;
+      reviewStatus: string;
+    } | null;
+  };
+  commitment: CommitmentItem;
+  pointCount: number;
+  gpsPoints: GpsSampleInput[];
+}
+
+export function getActivityApi(accessToken: string, activitySessionId: string) {
+  return requestJson<ActivityDetailResponse>(
+    `/activities/${activitySessionId}`,
+    { accessToken },
   );
 }
 

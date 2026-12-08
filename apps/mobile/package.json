@@ -10,6 +10,7 @@
     "lint": "eslint . --ext .ts,.tsx"
   },
   "dependencies": {
+    "@hookform/resolvers": "^3.10.0",
     "@pact/shared": "*",
     "@tanstack/react-query": "^5.17.19",
     "expo": "~50.0.6",

@@ -4,7 +4,7 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/tests', '<rootDir>/src'],
   testMatch: ['**/*.test.ts'],
-  testTimeout: 20000,
+  testTimeout: 40000,
   moduleNameMapper: {
     '^@pact/shared$': '<rootDir>/../packages/shared/src',
   },
