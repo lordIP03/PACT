@@ -40,6 +40,15 @@ describe('Shared commitment rule helpers (unit)', () => {
     expect(isValidIanaTimezone('Invalid/Zone')).toBe(false);
     expect(isValidIanaTimezone('')).toBe(false);
   });
+
+  it.each([
+    ['2026-03-08T01:50:00-05:00', '2026-03-07T23:50:00-05:00', '2026-03-08T03:10:00-04:00'],
+    ['2026-11-01T01:50:00-04:00', '2026-10-31T23:50:00-04:00', '2026-11-01T01:10:00-05:00'],
+    ['2026-12-10T00:05:00+05:30', '2026-12-09T22:05:00+05:30', '2026-12-10T00:25:00+05:30'],
+  ])('keeps elapsed deadlines across clock or date changes at %s', (start, cutoff, latest) => {
+    expect(calculateCancellationDeadline(new Date(start))).toEqual(new Date(cutoff));
+    expect(calculateLatestStartAt(new Date(start))).toEqual(new Date(latest));
+  });
 });
 
 describe('Commitments API (integration)', () => {
@@ -337,13 +346,13 @@ describe('Commitments API (integration)', () => {
     expect(createRes.body.data.commitment.status).toBe('pending');
 
     // Simulate cutoff having passed in DB + run lockDueCommitments
-    await prisma.commitment.update({
+    const due = await prisma.commitment.update({
       where: { id: commitmentId },
       data: { cancellationDeadlineAt: new Date(Date.now() - 1000) },
     });
 
-    const lockedCount = await lockDueCommitments();
-    expect(lockedCount).toBeGreaterThanOrEqual(1);
+    const lockedCount = await lockDueCommitments(new Date(), due.userId);
+    expect(lockedCount).toBe(1);
 
     const fetched = await prisma.commitment.findUnique({
       where: { id: commitmentId },

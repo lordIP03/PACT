@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import MapView, { Polyline, Marker } from 'react-native-maps';
+import Constants from 'expo-constants';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GPS_RULES } from '@pact/shared';
@@ -166,7 +167,7 @@ export default function ActiveActivityScreen() {
         </View>
       </View>
 
-      {latestPoint ? (
+      {latestPoint && Constants.expoConfig?.extra?.hasAndroidMapsKey ? (
         <View style={styles.mapWrapper}>
           <MapView
             style={styles.map}
@@ -194,7 +195,9 @@ export default function ActiveActivityScreen() {
       ) : (
         <View style={styles.mapPlaceholder}>
           <Text style={styles.mapPlaceholderText}>
-            {isTrackingThisCommitment
+            {latestPoint
+              ? 'Map unavailable in this build. Your GPS route is still recorded.'
+              : isTrackingThisCommitment
               ? 'Waiting for first GPS fix… Samples are buffered locally in SQLite.'
               : 'Press Start Run to begin foreground & background GPS tracking.'}
           </Text>
@@ -242,6 +245,7 @@ export default function ActiveActivityScreen() {
 
           <TouchableOpacity
             style={styles.reportBtn}
+            disabled={finishing}
             onPress={() =>
               router.push(`/report-issue/${session.sessionId}` as never)
             }

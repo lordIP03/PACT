@@ -7,10 +7,9 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { GPS_RULES } from '@pact/shared';
+import { flushSessionGpsPoints } from '@/services/gpsSync';
 import {
-  getUnsyncedGpsPoints,
-  markGpsPointsSynced,
+  getLocalActiveSession,
   updateLocalSessionStatus,
 } from '@/storage/gpsDatabase';
 import { reportTechnicalIssueApi } from '@/services/apiClient';
@@ -45,30 +44,22 @@ export function ReportIssueForm({
     setError(null);
     setSubmitting(true);
     try {
-      await stopBackgroundGpsTracking();
-      const trailingPoints = await getUnsyncedGpsPoints(
-        activitySessionId,
-        GPS_RULES.MAX_BATCH_SIZE,
-      );
+      const active = await getLocalActiveSession();
+      if (active?.sessionId === activitySessionId) {
+        await stopBackgroundGpsTracking();
+      }
+      await flushSessionGpsPoints(activitySessionId, accessToken);
 
       const res = await reportTechnicalIssueApi(accessToken, activitySessionId, {
         reason: reason.trim(),
-        trackingStoppedAt: new Date().toISOString(),
         appEvents: [
           {
             event: 'user_reported_interruption',
             timestamp: new Date().toISOString(),
           },
         ],
-        trailingPoints,
       });
 
-      if (trailingPoints.length > 0) {
-        await markGpsPointsSynced(
-          activitySessionId,
-          trailingPoints.map((p) => p.sequenceNumber),
-        );
-      }
       await updateLocalSessionStatus(activitySessionId, 'interrupted');
 
       setSubmittedMessage(

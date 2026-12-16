@@ -217,9 +217,11 @@ export async function settleCommitment(
  */
 export async function settleExpiredNoShowCommitments(
   now: Date = new Date(),
+  userId?: string,
 ): Promise<number> {
   const candidates = await prisma.commitment.findMany({
     where: {
+      userId,
       status: { in: [CommitmentStatus.pending, CommitmentStatus.locked] },
       settledAt: null,
       latestStartAt: { lt: now },
@@ -228,13 +230,25 @@ export async function settleExpiredNoShowCommitments(
         technicalReport: null,
       },
     },
-    select: { id: true, activitySession: { select: { id: true } } },
+    orderBy: [{ latestStartAt: 'asc' }, { id: 'asc' }],
+    take: 50,
+    select: { id: true },
   });
 
   let settledCount = 0;
 
   for (const candidate of candidates) {
-    await prisma.$transaction(async (tx) => {
+    const settled = await prisma.$transaction(async (tx) => {
+      // A start, report, or another job may have won the race after discovery.
+      // Acquire the same locks as finish/report before checking the state again.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM commitments c
+        JOIN activity_sessions a ON a.commitment_id = c.id
+        WHERE c.id = ${candidate.id}
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (!locked.length) return false;
+
       const fresh = await tx.commitment.findUnique({
         where: { id: candidate.id },
         include: { activitySession: { include: { technicalReport: true } } },
@@ -242,12 +256,14 @@ export async function settleExpiredNoShowCommitments(
 
       if (
         !fresh ||
+        (fresh.status !== CommitmentStatus.locked && fresh.status !== CommitmentStatus.pending) ||
+        fresh.latestStartAt >= now ||
         fresh.settledAt !== null ||
         !fresh.activitySession ||
         fresh.activitySession.status !== ActivityStatus.scheduled ||
         fresh.activitySession.technicalReport !== null
       ) {
-        return;
+        return false;
       }
 
       await tx.activitySession.update({
@@ -264,10 +280,9 @@ export async function settleExpiredNoShowCommitments(
         now,
       });
 
-      if (!res.isDuplicate) {
-        settledCount += 1;
-      }
-    });
+      return !res.isDuplicate;
+    }, { maxWait: 10000, timeout: 15000 });
+    if (settled) settledCount += 1;
   }
 
   return settledCount;

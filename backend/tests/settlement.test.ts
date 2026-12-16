@@ -190,8 +190,13 @@ describe('Settlement Engine & Charity Allocation (integration)', () => {
   it('settles expired no-show commitments past the 20-minute grace window', async () => {
     const commitment = await createCommitmentWithStake(1500, 30); // started 30m ago, latestStartAt 10m ago
 
-    const count = await settleExpiredNoShowCommitments(new Date());
-    expect(count).toBeGreaterThanOrEqual(1);
+    const now = new Date();
+    expect(await settleExpiredNoShowCommitments(now, '')).toBe(0);
+    const counts = await Promise.all([
+      settleExpiredNoShowCommitments(now, userId),
+      settleExpiredNoShowCommitments(now, userId),
+    ]);
+    expect(counts.sort()).toEqual([0, 1]);
 
     const [updatedCommit, updatedSession, charity] = await Promise.all([
       prisma.commitment.findUnique({ where: { id: commitment.id } }),

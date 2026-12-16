@@ -30,23 +30,20 @@ export async function syncSessionGpsPoints(
   const promise = (async () => {
     let totalSynced = 0;
 
-    while (true) {
-      const batch = await getUnsyncedGpsPoints(
-        sessionId,
-        GPS_RULES.MAX_BATCH_SIZE,
-      );
-      if (batch.length === 0) break;
-
+    let batch = await getUnsyncedGpsPoints(sessionId, GPS_RULES.MAX_BATCH_SIZE);
+    while (batch.length > 0) {
       const res = await uploadGpsBatchApi(accessToken, sessionId, batch);
-      const confirmedSeqs = [
+      const confirmed = new Set([
         ...res.acceptedSequenceNumbers,
         ...res.duplicateSequenceNumbers,
-      ];
-
-      await markGpsPointsSynced(sessionId, confirmedSeqs);
-      totalSynced += confirmedSeqs.length;
-
-      if (batch.length < GPS_RULES.MAX_BATCH_SIZE) break;
+      ]);
+      const sent = batch.map((point) => point.sequenceNumber);
+      if (res.activitySessionId !== sessionId || !sent.every((seq) => confirmed.has(seq))) {
+        throw new Error('GPS upload was not fully confirmed. Retry to sync the saved route.');
+      }
+      await markGpsPointsSynced(sessionId, sent);
+      totalSynced += sent.length;
+      batch = await getUnsyncedGpsPoints(sessionId, GPS_RULES.MAX_BATCH_SIZE);
     }
 
     return totalSynced;
@@ -56,4 +53,15 @@ export async function syncSessionGpsPoints(
 
   syncLocks.set(sessionId, promise);
   return promise;
+}
+
+/** After location updates stop, wait for any current upload and drain the tail.
+ * Never close a session while part of the route is still only on the device.
+ */
+export async function flushSessionGpsPoints(sessionId: string, accessToken: string) {
+  await syncSessionGpsPoints(sessionId, accessToken);
+  // A concurrent sync may have read an empty queue just before the last insert.
+  if ((await getUnsyncedGpsPoints(sessionId, 1)).length) {
+    await syncSessionGpsPoints(sessionId, accessToken);
+  }
 }

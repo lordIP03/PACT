@@ -12,6 +12,23 @@ interface LocationTaskBody {
   locations?: Location.LocationObject[];
 }
 
+const pendingWrites = new Set<Promise<string | undefined>>();
+
+async function bufferLocations(locations: Location.LocationObject[]) {
+  const session = await getLocalActiveSession();
+  if (!session) return;
+
+  const samples = locations.map(({ coords, timestamp }) => ({
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    recordedAt: new Date(timestamp).toISOString(),
+    accuracyMeters: coords.accuracy != null && coords.accuracy >= 0 ? coords.accuracy : null,
+    speedMs: coords.speed != null && coords.speed >= 0 ? coords.speed : null,
+  }));
+  await appendLocalGpsPoints(session.sessionId, samples);
+  return session.sessionId;
+}
+
 // Register background location task at module top-level so headless Android wakes work.
 if (!TaskManager.isTaskDefined(PACT_LOCATION_TASK)) {
   TaskManager.defineTask<LocationTaskBody>(
@@ -19,28 +36,14 @@ if (!TaskManager.isTaskDefined(PACT_LOCATION_TASK)) {
     async ({ data, error }) => {
       if (error || !data?.locations?.length) return;
 
-      const activeSession = await getLocalActiveSession();
-      if (!activeSession) return;
-
-      const samples = data.locations.map((loc) => ({
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-        recordedAt: new Date(loc.timestamp).toISOString(),
-        accuracyMeters:
-          typeof loc.coords.accuracy === 'number' && loc.coords.accuracy >= 0
-            ? loc.coords.accuracy
-            : null,
-        speedMs:
-          typeof loc.coords.speed === 'number' && loc.coords.speed >= 0
-            ? loc.coords.speed
-            : null,
-      }));
-
-      await appendLocalGpsPoints(activeSession.sessionId, samples);
+      const write = bufferLocations(data.locations);
+      pendingWrites.add(write);
+      const sessionId = await write.finally(() => pendingWrites.delete(write));
+      if (!sessionId) return;
 
       // Opportunistic sync; failures keep samples safely buffered in SQLite.
       try {
-        await syncSessionGpsPoints(activeSession.sessionId);
+        await syncSessionGpsPoints(sessionId);
       } catch {
         // Offline or transient failure — will retry on next batch or finalization.
       }
@@ -128,4 +131,6 @@ export async function stopBackgroundGpsTracking(): Promise<void> {
   if (started) {
     await Location.stopLocationUpdatesAsync(PACT_LOCATION_TASK);
   }
+  // Already dispatched callbacks may still be writing the final GPS fix.
+  await Promise.all(pendingWrites);
 }

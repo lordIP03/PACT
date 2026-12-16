@@ -3,8 +3,6 @@ import { GPS_RULES, type GpsSampleInput } from '@pact/shared';
 import {
   getLocalActiveSession,
   getLocalSessionStats,
-  getUnsyncedGpsPoints,
-  markGpsPointsSynced,
   saveLocalActiveSession,
   updateLocalSessionStatus,
   type LocalActiveSession,
@@ -22,6 +20,7 @@ import {
   type LocationPermissionStatus,
 } from '@/services/backgroundLocation';
 import {
+  flushSessionGpsPoints,
   setSyncAccessToken,
   syncSessionGpsPoints,
 } from '@/services/gpsSync';
@@ -84,6 +83,15 @@ export function useActiveTracking(accessToken: string | null) {
       }
       setError(null);
 
+      const active = await getLocalActiveSession();
+      if (active) {
+        await refreshLocalState();
+        if (active.commitmentId !== commitmentId) {
+          setError('Finish or report your active run before starting another.');
+        }
+        return;
+      }
+
       const permStatus = await requestTrackingPermissions();
       setPermissions(permStatus);
 
@@ -93,6 +101,10 @@ export function useActiveTracking(accessToken: string | null) {
       }
       if (!permStatus.foregroundGranted) {
         setError('Location permission is required to verify your run.');
+        return;
+      }
+      if (!permStatus.backgroundGranted) {
+        setError('In Android Settings, allow location all the time so PACT can track your run with the screen locked.');
         return;
       }
 
@@ -107,45 +119,26 @@ export function useActiveTracking(accessToken: string | null) {
       };
 
       await saveLocalActiveSession(localSession);
-      await startBackgroundGpsTracking();
-      await refreshLocalState();
+      try {
+        await startBackgroundGpsTracking();
+      } finally {
+        // If Android cannot start tracking, keep the report action accessible.
+        await refreshLocalState();
+      }
     },
     [accessToken, refreshLocalState],
   );
 
   const flushAndStopTracking = useCallback(async (): Promise<FinishActivityResponse | null> => {
-    await stopBackgroundGpsTracking();
     if (!session) return null;
 
     if (!accessToken) {
-      await updateLocalSessionStatus(session.sessionId, 'finished');
-      await refreshLocalState();
-      return null;
+      throw new Error('Sign in again to sync and finish your saved run.');
     }
 
-    // Drain any bulk unsynced batches first, leaving <= MAX_BATCH_SIZE for /finish
-    try {
-      await syncSessionGpsPoints(session.sessionId, accessToken);
-    } catch {
-      // Fall through to try sending remaining points directly with /finish
-    }
-
-    const remaining = await getUnsyncedGpsPoints(
-      session.sessionId,
-      GPS_RULES.MAX_BATCH_SIZE,
-    );
-    const finished = await finishActivityApi(
-      accessToken,
-      session.sessionId,
-      remaining,
-    );
-
-    if (remaining.length > 0) {
-      await markGpsPointsSynced(
-        session.sessionId,
-        remaining.map((p) => p.sequenceNumber),
-      );
-    }
+    await stopBackgroundGpsTracking();
+    await flushSessionGpsPoints(session.sessionId, accessToken);
+    const finished = await finishActivityApi(accessToken, session.sessionId);
 
     await updateLocalSessionStatus(session.sessionId, 'finished');
     await refreshLocalState();

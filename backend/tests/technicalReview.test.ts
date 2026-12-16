@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import {
   ActivityStatus,
   CommitmentStatus,
@@ -15,10 +16,11 @@ import {
 const RUN_ID = Date.now();
 const RUNNER_EMAIL = `tech-runner+${RUN_ID}@pact-test.dev`;
 const ADMIN_EMAIL = `tech-admin+${RUN_ID}@pact-test.dev`;
-const PASSWORD = 'TestPass123!';
+const PASSWORD = `Test!${randomUUID()}`;
 
 describe('Technical Interruption & Admin Review (integration)', () => {
   let runnerToken: string;
+  let runnerUserId: string;
   let adminToken: string;
   let adminUserId: string;
 
@@ -60,9 +62,10 @@ describe('Technical Interruption & Admin Review (integration)', () => {
   }
 
   beforeAll(async () => {
-    await request(app)
+    const runnerReg = await request(app)
       .post('/api/v1/auth/register')
       .send({ email: RUNNER_EMAIL, password: PASSWORD, name: 'Tech Runner' });
+    runnerUserId = runnerReg.body.data.user.id;
 
     const adminReg = await request(app)
       .post('/api/v1/auth/register')
@@ -93,6 +96,9 @@ describe('Technical Interruption & Admin Review (integration)', () => {
   });
 
   afterAll(async () => {
+    if (adminUserId) {
+      await prisma.user.update({ where: { id: adminUserId }, data: { isAdmin: false } });
+    }
     await prisma.$disconnect();
   });
 
@@ -144,6 +150,13 @@ describe('Technical Interruption & Admin Review (integration)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('24 hours');
+
+    const retry = await request(app)
+      .post(`/api/v1/activities/${sessionId}/report-issue`)
+      .set('Authorization', `Bearer ${runnerToken}`)
+      .send({ reason: 'App crashed yesterday', trackingStoppedAt: new Date().toISOString() });
+    expect(retry.status).toBe(400);
+    expect(retry.body.error).toContain('24 hours');
   });
 
   it('moves session to under_review, holds stake, lets admin inspect evidence, and settles once on approval', async () => {
@@ -198,7 +211,8 @@ describe('Technical Interruption & Admin Review (integration)', () => {
     await expect(
       settleCommitment({ commitmentId, outcome: 'failed' }),
     ).rejects.toThrow(/under technical review/i);
-    await settleExpiredNoShowCommitments(new Date());
+    const afterGrace = new Date(Date.now() + 30 * 60 * 1000);
+    expect(await settleExpiredNoShowCommitments(afterGrace, runnerUserId)).toBe(0);
     const pendingCommit = await prisma.commitment.findUnique({
       where: { id: commitmentId },
     });

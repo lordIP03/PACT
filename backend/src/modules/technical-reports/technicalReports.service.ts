@@ -113,11 +113,14 @@ export async function reportTechnicalIssue({
         );
       }
 
-      // Enforce 24-hour reporting window
+      // A client timestamp cannot move an already recorded incident forward.
+      const recordedStop = session.trackingStoppedAt ?? session.finishedAt;
+      if (!recordedStop && trackingStoppedAt && trackingStoppedAt > now) {
+        throw httpError(400, 'Tracking cannot stop in the future.');
+      }
       const referenceTime =
+        recordedStop ??
         trackingStoppedAt ??
-        session.trackingStoppedAt ??
-        session.finishedAt ??
         session.startedAt ??
         commitment.latestStartAt;
 
@@ -157,8 +160,7 @@ export async function reportTechnicalIssue({
 
       const lastPoint =
         gpsPoints.length > 0 ? gpsPoints[gpsPoints.length - 1] : null;
-      const effectiveStoppedAt =
-        trackingStoppedAt ?? session.trackingStoppedAt ?? now;
+      const effectiveStoppedAt = recordedStop ?? trackingStoppedAt ?? now;
 
       const elapsedBeforeInterruption = session.startedAt
         ? Math.max(

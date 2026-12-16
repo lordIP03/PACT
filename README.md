@@ -39,7 +39,8 @@ PACT/
 ```bash
 git clone <repo-url>
 cd PACT
-npm install
+npm ci
+npm run build --workspace=packages/shared
 ```
 
 ### 2. Configure environment
@@ -90,21 +91,42 @@ npm run admin
 - **Demo top-up** is simulated only — never real money.
 - Every balance change must have a corresponding immutable `WalletLedgerEntry`.
 
+## Verification
+
+Use an isolated Supabase test project with Auth, the migrated PostgreSQL database,
+and demo top-ups enabled. The integration tests create users, commitments, and
+simulated ledger records that remain in the test project.
+
+```bash
+npm run typecheck
+npm run lint
+npm test --workspace=apps/mobile
+npm test --workspace=backend -- --runInBand
+npm run build --workspace=backend
+npm run build --workspace=apps/admin
+cd apps/mobile
+npx expo install --check
+npx expo export --platform android --output-dir dist/android-check
+```
+
+The Android export checks the JavaScript bundle and Hermes bytecode.
+See [the pilot checklist](docs/pilotChecklist.md) for APK and physical device checks.
+
 ## Implementation phases
 
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Monorepo skeleton, Prisma schema, shared types | ✅ Done |
-| 2 | PostgreSQL migrations + seed | 🔜 Next |
-| 3 | Authentication (Supabase Auth) | 🔜 |
-| 4 | Simulated wallet + ledger + demo top-up | 🔜 |
-| 5 | Commitment creation, scheduling, cancellation | 🔜 |
-| 6 | GPS tracking, SQLite, synchronization | 🔜 |
-| 7 | Activity completion + outcome calculation | 🔜 |
-| 8 | Atomic settlement engine | 🔜 |
-| 9 | Technical interruption + admin review | 🔜 |
-| 10 | Dashboard, history, UI polish | 🔜 |
-| 11 | End-to-end testing, Android pilot build | 🔜 |
+| 2 | PostgreSQL migrations + seed | ✅ Done |
+| 3 | Authentication (Supabase Auth) | ✅ Done |
+| 4 | Simulated wallet + ledger + demo top-up | ✅ Done |
+| 5 | Commitment creation, scheduling, cancellation | ✅ Done |
+| 6 | GPS tracking, SQLite, synchronization | ✅ Done |
+| 7 | Activity completion + outcome calculation | ✅ Done |
+| 8 | Atomic settlement engine | ✅ Done |
+| 9 | Technical interruption + admin review | ✅ Done |
+| 10 | Dashboard, history, UI polish | ✅ Done |
+| 11 | End-to-end testing and Android pilot | In progress · automated checks implemented, physical device QA pending |
 
 ## Brand colours
 
