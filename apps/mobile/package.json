@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
