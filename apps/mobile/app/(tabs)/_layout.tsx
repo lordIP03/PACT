@@ -1,53 +1,50 @@
 import { Tabs, Redirect } from 'expo-router';
-import { Text } from 'react-native';
+import { Image, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/AuthContext';
 import { COLORS } from '@/constants/theme';
 
+function icon(source: number) {
+  return function TabIcon({ color, focused }: { color: string; focused: boolean }) {
+    return (
+      <View style={{ paddingHorizontal: 13, paddingVertical: 4, borderRadius: 16,
+        backgroundColor: focused ? '#DBEADF' : 'transparent' }}>
+        <Image source={source} style={{ width: 22, height: 22, tintColor: color }} />
+      </View>
+    );
+  };
+}
+
 export default function TabsLayout() {
   const { user, isLoading } = useAuth();
-
-  if (!isLoading && !user) {
-    return <Redirect href="/" />;
-  }
+  const { bottom } = useSafeAreaInsets();
+  if (!isLoading && !user) return <Redirect href="/" />;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: COLORS.forest },
-        headerTintColor: COLORS.ivory,
-        headerTitleStyle: { fontWeight: '800' },
-        tabBarStyle: {
-          backgroundColor: COLORS.ivory,
-          borderTopColor: COLORS.border,
-          height: 62,
-          paddingBottom: 8,
-        },
-        tabBarActiveTintColor: COLORS.forest,
-        tabBarInactiveTintColor: COLORS.forestMuted,
-        tabBarLabelStyle: { fontWeight: '700', fontSize: 12 },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontWeight: '800' }}>●</Text>,
-        }}
-      />
-      <Tabs.Screen
-        name="create"
-        options={{
-          title: 'New Pact',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontWeight: '800' }}>+</Text>,
-        }}
-      />
-      <Tabs.Screen
-        name="wallet"
-        options={{
-          title: 'Wallet',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontWeight: '800' }}>₹</Text>,
-        }}
-      />
+    <Tabs screenOptions={{
+      headerStyle: { backgroundColor: COLORS.forest },
+      headerTintColor: COLORS.ivory,
+      headerTitleStyle: { fontWeight: '800' },
+      tabBarStyle: {
+        backgroundColor: '#FFFEFA', borderTopColor: COLORS.border,
+        height: 66 + bottom, paddingTop: 5, paddingBottom: 8 + bottom,
+      },
+      tabBarActiveTintColor: COLORS.forest,
+      tabBarInactiveTintColor: COLORS.forestMuted,
+      tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
+    }}>
+      <Tabs.Screen name="index" options={{
+        title: 'Home', headerShown: false, tabBarIcon: icon(require('../../assets/home.png')),
+      }} />
+      <Tabs.Screen name="create" options={{
+        title: 'New Pact', tabBarIcon: icon(require('../../assets/create.png')),
+      }} />
+      <Tabs.Screen name="wallet" options={{
+        title: 'Wallet', tabBarIcon: icon(require('../../assets/wallet.png')),
+      }} />
+      <Tabs.Screen name="profile" options={{
+        title: 'Profile', tabBarIcon: icon(require('../../assets/profile.png')),
+      }} />
     </Tabs>
   );
 }
