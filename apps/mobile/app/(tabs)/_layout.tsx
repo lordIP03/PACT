@@ -8,7 +8,7 @@ function icon(source: number) {
   return function TabIcon({ color, focused }: { color: string; focused: boolean }) {
     return (
       <View style={{ paddingHorizontal: 13, paddingVertical: 4, borderRadius: 16,
-        backgroundColor: focused ? '#DBEADF' : 'transparent' }}>
+        backgroundColor: focused ? COLORS.lime : 'transparent' }}>
         <Image source={source} style={{ width: 22, height: 22, tintColor: color }} />
       </View>
     );
@@ -22,16 +22,18 @@ export default function TabsLayout() {
 
   return (
     <Tabs screenOptions={{
-      headerStyle: { backgroundColor: COLORS.forest },
-      headerTintColor: COLORS.ivory,
-      headerTitleStyle: { fontWeight: '800' },
+      headerStyle: { backgroundColor: COLORS.ivory },
+      headerShadowVisible: false,
+      headerTitleAlign: 'left',
+      headerTintColor: COLORS.forest,
+      headerTitleStyle: { fontWeight: '800', fontSize: 28, letterSpacing: -0.8 },
       tabBarStyle: {
-        backgroundColor: '#FFFEFA', borderTopColor: COLORS.border,
-        height: 66 + bottom, paddingTop: 5, paddingBottom: 8 + bottom,
+        backgroundColor: COLORS.white, borderTopColor: COLORS.border,
+        height: 72 + bottom, paddingTop: 5, paddingBottom: 8 + bottom,
       },
       tabBarActiveTintColor: COLORS.forest,
       tabBarInactiveTintColor: COLORS.forestMuted,
-      tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
+      tabBarLabelStyle: { fontWeight: '700', fontSize: 12 },
     }}>
       <Tabs.Screen name="index" options={{
         title: 'Home', headerShown: false, tabBarIcon: icon(require('../../assets/home.png')),

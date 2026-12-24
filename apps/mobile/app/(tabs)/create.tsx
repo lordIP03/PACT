@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { ui } from '@/constants/ui';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  Modal,
   ScrollView,
   StyleSheet,
   Switch,
@@ -22,7 +25,7 @@ import {
   calculateMinimumDurationSeconds,
 } from '@pact/shared';
 import { useAuth } from '@/features/auth/AuthContext';
-import { createCommitmentApi, getWalletApi } from '@/services/apiClient';
+import { createCommitmentApi, demoTopupApi, getWalletApi } from '@/services/apiClient';
 import { COLORS, formatDateTime, formatRupees } from '@/constants/theme';
 
 const createSchema = z.object({
@@ -30,7 +33,7 @@ const createSchema = z.object({
   plannedDurationMinutes: z.coerce.number().int().min(1).max(360),
   stakeRupees: z.coerce
     .number()
-    .int('Enter a whole rupee amount')
+    .int('Enter a whole number for the stake (₹).')
     .min(COMMITMENT_RULES.MINIMUM_STAKE_PAISE / PAISE_PER_RUPEE, 'Minimum stake is ₹10'),
   rulesAccepted: z.boolean().refine((v) => v === true, {
     message: 'You must accept the rules before confirming.',
@@ -47,6 +50,61 @@ export default function CreateCommitmentScreen() {
     [],
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const [topupAmount, setTopupAmount] = useState('');
+  const [topupNotice, setTopupNotice] = useState('');
+  const [step, setStep] = useState<'amount' | 'review' | null>(null);
+  const attempt = useRef<{ amount: number; key: string } | null>(null);
+  const sending = useRef(false);
+
+  const topup = useMutation({
+    mutationFn: ({ amount, key }: { amount: number; key: string }) =>
+      demoTopupApi(accessToken!, amount, key),
+    onSuccess: (result) => {
+      attempt.current = null;
+      setStep(null);
+      setTopupAmount('');
+      setTopupNotice(result.notice);
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] });
+    },
+    onSettled: () => { sending.current = false; },
+    onError: (err) => setTopupNotice(err instanceof Error ? err.message : 'Demo top-up failed.'),
+  });
+
+  function addFunds() {
+    const amount = Number(topupAmount.trim());
+    if (!/^\d+$/.test(topupAmount.trim()) || amount < 1 || amount > 10000) {
+      setTopupNotice('Enter a whole number from ₹1 to ₹10,000.');
+      return;
+    }
+    setTopupNotice('');
+    Keyboard.dismiss();
+    if (attempt.current?.amount !== amount) {
+      attempt.current = { amount, key: `mob-topup-${Date.now()}-${Math.random().toString(36).slice(2)}` };
+    }
+    setStep('review');
+  }
+
+  function confirmTopup() {
+    if (sending.current || !attempt.current || !accessToken || step !== 'review') return;
+    sending.current = true;
+    setTopupNotice('');
+    topup.mutate(attempt.current);
+  }
+
+  function goBack() {
+    if (sending.current) return;
+    setTopupNotice('');
+    if (step === 'review') {
+      setStep('amount');
+    } else {
+      Keyboard.dismiss();
+      setTopupAmount('');
+      attempt.current = null;
+      setStep(null);
+    }
+  }
 
   const walletQuery = useQuery({
     queryKey: ['wallet'],
@@ -75,7 +133,8 @@ export default function CreateCommitmentScreen() {
   const stakeRupees = watch('stakeRupees');
 
   const preview = useMemo(() => {
-    const mins = Number(startOffsetMinutes) || 180;
+    const offset = Number(startOffsetMinutes);
+    const mins = offset >= 1 && offset <= 60 * 24 * 14 ? offset : 180;
     const durationMins = Number(plannedDurationMinutes) || 30;
     const start = new Date(Date.now() + mins * 60 * 1000);
     const cancelCutoff = calculateCancellationDeadline(start);
@@ -121,27 +180,97 @@ export default function CreateCommitmentScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.topInfo}>
-        <Text style={styles.topLabel}>Activity Type: Running (MVP)</Text>
-        <Text style={styles.topSub}>
-          Available:{' '}
-          {walletQuery.data
-            ? formatRupees(walletQuery.data.availableBalancePaise)
-            : '—'}{' '}
-          · Timezone: {timezone}
-        </Text>
+        <View pointerEvents="none" accessible={false} style={styles.track}>
+          {[0, 10, 20, 30].map(inset => (
+            <View key={inset} style={[styles.lane, { top: inset, bottom: inset, left: inset, right: inset }]} />
+          ))}
+        </View>
+        <Text style={ui.eyebrow}>RUNNING</Text>
+        <Text style={styles.topLabel}>{formatDateTime(preview.start.toISOString(), timezone)}</Text>
+        <Text style={styles.topSub}>{timezone}</Text>
+        <View style={styles.walletRow}>
+          <View>
+            <Text style={styles.topSub}>Demo balance</Text>
+            <Text style={styles.balance}>
+              {walletQuery.data ? formatRupees(walletQuery.data.availableBalancePaise) : '—'}
+            </Text>
+          </View>
+          <TouchableOpacity accessibilityRole="button" style={styles.addMoney} disabled={!accessToken}
+            onPress={() => { setTopupNotice(''); setStep('amount'); }}>
+            <Text style={styles.chipText}>Add money</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+      {!step && topupNotice ? <Text accessibilityLiveRegion="polite" style={styles.unit}>{topupNotice}</Text> : null}
+
+      <Modal visible={step !== null} presentationStyle="pageSheet" animationType="slide" onRequestClose={goBack}>
+        <ScrollView style={styles.container} contentContainerStyle={styles.modalContent}
+          automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
+          <Text style={styles.chipText}>WALLET SIMULATION</Text>
+          <Text accessibilityRole="header" style={ui.title}>
+            {step === 'review' ? 'Review demo payment' : 'Add money'}
+          </Text>
+          {step === 'review' ? (
+            <View style={ui.hero}>
+              <Text style={ui.eyebrow}>PACT WALLET</Text>
+              <Text style={styles.payment}>+₹{attempt.current?.amount}</Text>
+              <Text style={styles.topSub}>Simulated credit</Text>
+            </View>
+          ) : (
+            <View style={styles.field}>
+              <TextInput accessibilityLabel="Wallet top-up amount in rupees" keyboardType="number-pad"
+                placeholder="1 to 10,000" style={styles.input} value={topupAmount}
+                onChangeText={(value) => { setTopupAmount(value); setTopupNotice(''); }} />
+              <Text style={styles.unit}>₹</Text>
+            </View>
+          )}
+          <Text style={styles.unit}>Demo funds only. No payment details or real money are involved.</Text>
+          {topupNotice ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{topupNotice}</Text> : null}
+          <TouchableOpacity accessibilityRole="button" disabled={topup.isPending || !accessToken}
+            accessibilityState={{ busy: topup.isPending, disabled: topup.isPending || !accessToken }}
+            style={styles.primaryBtn} onPress={step === 'review' ? confirmTopup : addFunds}>
+            <Text style={styles.primaryBtnText}>
+              {step === 'amount' ? 'Add to wallet' : topup.isPending ? 'Crediting wallet…' : 'Confirm simulated payment'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" disabled={topup.isPending} style={styles.back} onPress={goBack}>
+            <Text style={styles.chipText}>{step === 'review' ? 'Back to amount' : 'Cancel'}</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </Modal>
 
       <View style={styles.section}>
-        <Text style={styles.label}>When will you run? (minutes from now)</Text>
+        <Text style={styles.label}>Start in</Text>
+        <Controller
+          control={control}
+          name="startOffsetMinutes"
+          render={({ field: { onChange, onBlur, ref, value } }) => (
+            <View style={styles.field}>
+              <TextInput
+                ref={ref}
+                onBlur={onBlur}
+                accessibilityLabel="Start time in minutes from now"
+                style={styles.input}
+                keyboardType="number-pad"
+                value={String(value)}
+                onChangeText={onChange}
+                placeholder="0"
+              />
+              <Text style={styles.unit}>minutes from now</Text>
+            </View>
+          )}
+        />
         <View style={styles.chipRow}>
           {[
-            { label: 'In 2 min', mins: 2 },
-            { label: 'In 3 hrs', mins: 180 },
-            { label: 'In 12 hrs', mins: 720 },
-            { label: 'In 24 hrs', mins: 1440 },
+            { label: '2 min', mins: 2 },
+            { label: '3 hr', mins: 180 },
+            { label: '12 hr', mins: 720 },
+            { label: '24 hr', mins: 1440 },
           ].map((preset) => (
             <TouchableOpacity
               key={preset.mins}
@@ -149,6 +278,8 @@ export default function CreateCommitmentScreen() {
                 styles.chip,
                 Number(startOffsetMinutes) === preset.mins && styles.chipActive,
               ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: Number(startOffsetMinutes) === preset.mins }}
               onPress={() => setValue('startOffsetMinutes', preset.mins)}
             >
               <Text
@@ -163,34 +294,43 @@ export default function CreateCommitmentScreen() {
             </TouchableOpacity>
           ))}
         </View>
-        <Controller
-          control={control}
-          name="startOffsetMinutes"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              style={styles.input}
-              keyboardType="number-pad"
-              value={String(value)}
-              onChangeText={onChange}
-              placeholder="Minutes from now"
-            />
-          )}
-        />
         {errors.startOffsetMinutes && (
           <Text style={styles.errorText}>{errors.startOffsetMinutes.message}</Text>
         )}
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.label}>Planned Duration (minutes)</Text>
+        <Text style={styles.label}>Run duration</Text>
+        <Controller
+          control={control}
+          name="plannedDurationMinutes"
+          render={({ field: { onChange, onBlur, ref, value } }) => (
+            <View style={styles.field}>
+              <TextInput
+                ref={ref}
+                onBlur={onBlur}
+                accessibilityLabel="Run duration in minutes"
+                style={styles.input}
+                keyboardType="number-pad"
+                value={String(value)}
+                onChangeText={onChange}
+              />
+              <Text style={styles.unit}>minutes</Text>
+            </View>
+          )}
+        />
         <View style={styles.chipRow}>
           {[15, 30, 45, 60, 90].map((mins) => (
             <TouchableOpacity
               key={mins}
+              accessibilityLabel={`${mins} minutes`}
               style={[
                 styles.chip,
+                styles.durationChip,
                 Number(plannedDurationMinutes) === mins && styles.chipActive,
               ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: Number(plannedDurationMinutes) === mins }}
               onPress={() => setValue('plannedDurationMinutes', mins)}
             >
               <Text
@@ -205,18 +345,6 @@ export default function CreateCommitmentScreen() {
             </TouchableOpacity>
           ))}
         </View>
-        <Controller
-          control={control}
-          name="plannedDurationMinutes"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              style={styles.input}
-              keyboardType="number-pad"
-              value={String(value)}
-              onChangeText={onChange}
-            />
-          )}
-        />
         {errors.plannedDurationMinutes && (
           <Text style={styles.errorText}>
             {errors.plannedDurationMinutes.message}
@@ -225,7 +353,25 @@ export default function CreateCommitmentScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.label}>Simulated Stake (₹10 minimum)</Text>
+        <Text style={styles.label}>Simulated stake · ₹10 min</Text>
+        <Controller
+          control={control}
+          name="stakeRupees"
+          render={({ field: { onChange, onBlur, ref, value } }) => (
+            <View style={styles.field}>
+              <TextInput
+                ref={ref}
+                onBlur={onBlur}
+                accessibilityLabel="Simulated stake in rupees"
+                style={styles.input}
+                keyboardType="number-pad"
+                value={String(value)}
+                onChangeText={onChange}
+              />
+              <Text style={styles.unit}>₹</Text>
+            </View>
+          )}
+        />
         <View style={styles.chipRow}>
           {[10, 50, 100, 250].map((amt) => (
             <TouchableOpacity
@@ -234,6 +380,8 @@ export default function CreateCommitmentScreen() {
                 styles.chip,
                 Number(stakeRupees) === amt && styles.chipActive,
               ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: Number(stakeRupees) === amt }}
               onPress={() => setValue('stakeRupees', amt)}
             >
               <Text
@@ -247,44 +395,29 @@ export default function CreateCommitmentScreen() {
             </TouchableOpacity>
           ))}
         </View>
-        <Controller
-          control={control}
-          name="stakeRupees"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              style={styles.input}
-              keyboardType="number-pad"
-              value={String(value)}
-              onChangeText={onChange}
-            />
-          )}
-        />
         {errors.stakeRupees && (
           <Text style={styles.errorText}>{errors.stakeRupees.message}</Text>
         )}
       </View>
 
-      <View style={styles.rulesCard}>
-        <Text style={styles.rulesTitle}>Commitment Terms Summary</Text>
-        <Text style={styles.ruleLine}>
-          • Scheduled start: {formatDateTime(preview.start.toISOString(), timezone)}
-        </Text>
-        <Text style={styles.ruleLine}>
-          • Latest eligible start (+20 min grace):{' '}
-          {formatDateTime(preview.latestStart.toISOString(), timezone)}
-        </Text>
-        <Text style={styles.ruleLine}>
-          • Minimum duration (75%): {(preview.minDurationSecs / 60).toFixed(1)} min
-        </Text>
-        <Text style={styles.ruleLine}>• Minimum GPS distance: 1.0 km</Text>
-        <Text style={styles.ruleLine}>
-          • Cancellation cutoff (2h prior):{' '}
-          {preview.locksImmediately
-            ? 'Locked immediately (within 2h of start)'
-            : formatDateTime(preview.cancelCutoff.toISOString(), timezone)}
-        </Text>
-        <Text style={styles.ruleLine}>
-          • Success: 100% stake returned · Failure: 100% allocated to simulated charity
+      <View style={ui.card}>
+        <Text style={ui.heading}>Your pact terms</Text>
+        {[
+          ['Scheduled start', formatDateTime(preview.start.toISOString(), timezone)],
+          ['Start by (+20 min)', formatDateTime(preview.latestStart.toISOString(), timezone)],
+          ['Minimum time (75%)', (preview.minDurationSecs / 60).toFixed(1) + ' min'],
+          ['GPS distance', 'At least 1 km'],
+          ['Cancel before (2h prior)', preview.locksImmediately
+            ? 'Locks immediately'
+            : formatDateTime(preview.cancelCutoff.toISOString(), timezone)],
+        ].map(([label, value]) => (
+          <View key={label} style={styles.term}>
+            <Text style={ui.body}>{label}</Text>
+            <Text style={styles.termValue}>{value}</Text>
+          </View>
+        ))}
+        <Text style={ui.body}>
+          Meet the targets to get your full stake back. If you miss them, the full stake goes to simulated charity.
         </Text>
       </View>
 
@@ -294,14 +427,17 @@ export default function CreateCommitmentScreen() {
         render={({ field: { onChange, value } }) => (
           <TouchableOpacity
             style={styles.acceptRow}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: value }}
             onPress={() => onChange(!value)}
           >
-            <Switch
-              value={value}
-              onValueChange={onChange}
-              trackColor={{ false: '#CBD5E1', true: COLORS.forest }}
-              thumbColor={value ? COLORS.amber : '#F4F4F5'}
-            />
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Switch
+                value={value}
+                trackColor={{ false: '#CBD5E1', true: COLORS.forest }}
+                thumbColor={value ? COLORS.lime : '#F4F4F5'}
+              />
+            </View>
             <Text style={styles.acceptText}>
               I understand and accept the start grace window, 75% duration, 1 km
               distance, and charity forfeiture rules.
@@ -316,6 +452,9 @@ export default function CreateCommitmentScreen() {
 
       <TouchableOpacity
         style={styles.primaryBtn}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: mutation.isPending, busy: mutation.isPending }}
+        accessibilityLabel={mutation.isPending ? 'Locking simulated stake' : undefined}
         disabled={mutation.isPending}
         onPress={handleSubmit(onSubmit)}
       >
@@ -323,7 +462,7 @@ export default function CreateCommitmentScreen() {
           <ActivityIndicator color={COLORS.ivory} />
         ) : (
           <Text style={styles.primaryBtnText}>
-            Lock ₹{Number(stakeRupees) || 0} Simulated Stake
+            Lock ₹{Number(stakeRupees) || 0} simulated stake
           </Text>
         )}
       </TouchableOpacity>
@@ -332,72 +471,41 @@ export default function CreateCommitmentScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.ivory },
-  content: { padding: 20, gap: 18, paddingBottom: 40 },
-  topInfo: {
-    backgroundColor: COLORS.white,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 4,
+  container: ui.page,
+  content: ui.content,
+  modalContent: { ...ui.content, paddingTop: 38, gap: 20 },
+  payment: { ...ui.value, fontSize: 42, color: COLORS.white },
+  back: { alignSelf: 'center', padding: 16 },
+  topInfo: { ...ui.hero, gap: 6 },
+  track: { position: 'absolute', right: -110, top: -48, width: 165, height: 200, transform: [{ rotate: '28deg' }] },
+  lane: { position: 'absolute', borderRadius: 85, borderWidth: 3, borderColor: '#365C51' },
+  topLabel: { ...ui.value, color: COLORS.white },
+  topSub: { color: COLORS.ivoryMuted, fontSize: 14 },
+  walletRow: { ...ui.row, paddingTop: 14, marginTop: 10, borderTopWidth: 1, borderColor: '#476C61' },
+  balance: { color: COLORS.white, fontSize: 19, fontWeight: '700' },
+  addMoney: { ...ui.button, minHeight: 46, backgroundColor: COLORS.lime },
+  section: { ...ui.card, padding: 16 },
+  label: ui.heading,
+  field: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.ivory,
+    borderRadius: 16, paddingRight: 14, borderWidth: 1, borderColor: COLORS.border,
   },
-  topLabel: { fontSize: 15, fontWeight: '800', color: COLORS.forest },
-  topSub: { fontSize: 13, color: COLORS.forestMuted },
-  section: { gap: 8 },
-  label: { fontSize: 14, fontWeight: '700', color: COLORS.forest },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  unit: { ...ui.body, flexShrink: 1 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    paddingHorizontal: 10, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 24, backgroundColor: COLORS.ivory,
   },
-  chipActive: { backgroundColor: COLORS.forest, borderColor: COLORS.forest },
-  chipText: { fontSize: 13, fontWeight: '700', color: COLORS.forest },
-  chipTextActive: { color: COLORS.ivory },
-  input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 15,
-    color: COLORS.forest,
-  },
-  rulesCard: {
-    backgroundColor: COLORS.forest,
-    borderRadius: 14,
-    padding: 18,
-    gap: 6,
-  },
-  rulesTitle: {
-    color: COLORS.amber,
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  ruleLine: { color: COLORS.ivory, fontSize: 13, lineHeight: 19 },
-  acceptRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: COLORS.white,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  acceptText: { flex: 1, fontSize: 13, color: COLORS.forest, lineHeight: 18 },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  primaryBtn: {
-    backgroundColor: COLORS.forest,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: COLORS.ivory, fontSize: 16, fontWeight: '800' },
+  durationChip: { paddingHorizontal: 6 },
+  chipActive: { backgroundColor: COLORS.forest },
+  chipText: { fontSize: 14, fontWeight: '700', color: COLORS.forest },
+  chipTextActive: { color: COLORS.lime },
+  input: { ...ui.input, flex: 1, minWidth: 72, fontWeight: '700', fontSize: 20, backgroundColor: 'transparent' },
+  term: { ...ui.row, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, paddingBottom: 12 },
+  termValue: { fontSize: 14, color: COLORS.forest, fontWeight: '700' },
+  acceptRow: { ...ui.card, flexDirection: 'row', alignItems: 'center' },
+  acceptText: { ...ui.body, flex: 1, color: COLORS.forest },
+  errorText: ui.error,
+  primaryBtn: ui.button,
+  primaryBtnText: ui.buttonText,
 });

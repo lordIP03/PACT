@@ -1,8 +1,8 @@
+import { AuthHeader, authStyles as styles } from '@/components/AuthHeader';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -49,11 +49,12 @@ export default function LoginScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.title}>Welcome Back</Text>
+      <AuthHeader title="Welcome back" />
       <Text style={styles.subtitle}>
-        Sign in to manage your running commitments.
+        Sign in to see your runs and upcoming pacts.
       </Text>
 
       <View style={styles.form}>
@@ -64,11 +65,12 @@ export default function LoginScreen() {
             name="email"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                accessibilityLabel="Email"
                 style={styles.input}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 placeholder="you@example.com"
-                placeholderTextColor="rgba(23,63,53,0.4)"
+                placeholderTextColor={COLORS.forestMuted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -86,10 +88,11 @@ export default function LoginScreen() {
             name="password"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                accessibilityLabel="Password"
                 style={styles.input}
                 secureTextEntry
                 placeholder="Your password"
-                placeholderTextColor="rgba(23,63,53,0.4)"
+                placeholderTextColor={COLORS.forestMuted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -110,7 +113,7 @@ export default function LoginScreen() {
           {isSubmitting ? (
             <ActivityIndicator color={COLORS.ivory} />
           ) : (
-            <Text style={styles.primaryBtnText}>Sign In</Text>
+            <Text style={styles.primaryBtnText}>Sign in</Text>
           )}
         </TouchableOpacity>
 
@@ -123,38 +126,3 @@ export default function LoginScreen() {
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.ivory },
-  content: { padding: 24, paddingTop: 48, gap: 10 },
-  title: { fontSize: 30, fontWeight: '900', color: COLORS.forest },
-  subtitle: { fontSize: 15, color: COLORS.forestMuted, marginBottom: 16 },
-  form: { gap: 16 },
-  field: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '700', color: COLORS.forest },
-  input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: COLORS.forest,
-  },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  primaryBtn: {
-    backgroundColor: COLORS.forest,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  primaryBtnText: { color: COLORS.ivory, fontSize: 16, fontWeight: '700' },
-  linkText: {
-    textAlign: 'center',
-    color: COLORS.forest,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-});

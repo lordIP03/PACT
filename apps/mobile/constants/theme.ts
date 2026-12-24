@@ -1,13 +1,17 @@
 export const COLORS = {
   forest: '#173F35',
-  ivory: '#F2EBDD',
-  amber: '#D18A52',
+  ivory: '#F1F5F3',
+  amber: '#915007',
+  lime: '#D1F879',
+  mint: '#DCF5E9',
+  green: '#007859',
+  peach: '#FFBC86',
   white: '#FFFFFF',
-  forestMuted: 'rgba(23, 63, 53, 0.72)',
+  forestMuted: '#526963',
   forestSubtle: 'rgba(23, 63, 53, 0.10)',
   border: 'rgba(23, 63, 53, 0.16)',
-  ivoryMuted: 'rgba(242, 235, 221, 0.78)',
-  danger: '#9A4B16',
+  ivoryMuted: '#CDE1D9',
+  danger: '#A23724',
 } as const;
 
 export function formatRupees(paise: number): string {

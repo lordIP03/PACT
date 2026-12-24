@@ -1,9 +1,9 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { ui } from '@/constants/ui';
+import { ScrollView } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReportIssueForm } from '@/components/ReportIssueForm';
 import { useAuth } from '@/features/auth/AuthContext';
-import { COLORS } from '@/constants/theme';
 
 export default function ReportIssueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -12,10 +12,12 @@ export default function ReportIssueScreen() {
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
+      style={ui.page}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={ui.content}
     >
-      <Stack.Screen options={{ title: 'Report Technical Issue' }} />
+      <Stack.Screen options={{ title: 'Report an issue' }} />
       {id ? (
         <ReportIssueForm
           activitySessionId={id}
@@ -30,13 +32,3 @@ export default function ReportIssueScreen() {
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-  },
-  content: {
-    padding: 20,
-  },
-});

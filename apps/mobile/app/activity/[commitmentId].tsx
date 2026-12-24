@@ -1,3 +1,5 @@
+import { ui } from '@/constants/ui';
+import { ProgressTrack } from '@/components/ProgressTrack';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -86,6 +88,7 @@ export default function ActiveActivityScreen() {
     elapsedSeconds > 0 ? liveDistanceMeters / elapsedSeconds : 0;
 
   const commitment = commitmentQuery.data?.commitment;
+  const minDistanceMeters = commitment?.minimumDistanceMeters ?? 1000;
   const minDurationSeconds = commitment?.minimumDurationSeconds ?? 0;
 
   const handleStart = async () => {
@@ -133,37 +136,40 @@ export default function ActiveActivityScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: 'Active Running Session' }} />
+      <Stack.Screen options={{ title: 'Run tracker' }} />
 
       <View style={styles.headerCard}>
         <Text style={styles.eyebrow}>
           {isTrackingThisCommitment ? 'GPS TRACKING ACTIVE' : 'READY TO START'}
         </Text>
-        <Text style={styles.timer}>{formatDurationClock(elapsedSeconds)}</Text>
-        <Text style={styles.targetText}>
-          Target: ≥ {formatDurationClock(minDurationSeconds)} (75%) · ≥ 1.00 km ·
-          Stake {commitment ? formatRupees(commitment.stakeAmountPaise) : '—'}
+        <Text style={styles.timer} adjustsFontSizeToFit numberOfLines={1}>
+          {formatDurationClock(elapsedSeconds)}
         </Text>
+        <View style={ui.row}>
+          <Text style={styles.targetText}>Elapsed time</Text>
+          <Text style={styles.targetValue}>75% target · {commitment ? formatDurationClock(minDurationSeconds) : '—'}</Text>
+        </View>
+        <ProgressTrack value={elapsedSeconds} target={minDurationSeconds} color={COLORS.lime} background="#40645A" />
+        <View style={ui.row}>
+          <Text style={styles.targetText}>GPS distance</Text>
+          <Text style={styles.targetValue}>{(liveDistanceMeters / 1000).toFixed(2)} / {(minDistanceMeters / 1000).toFixed(2)} km</Text>
+        </View>
+        <ProgressTrack value={liveDistanceMeters} target={minDistanceMeters} color={COLORS.peach} background="#40645A" />
       </View>
 
       <View style={styles.metricsRow}>
         <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Distance</Text>
-          <Text style={styles.metricVal}>
-            {(liveDistanceMeters / 1000).toFixed(2)} km
-          </Text>
+          <Text style={styles.metricLabel}>Avg. speed</Text>
+          <Text style={styles.metricVal}>{(averageSpeedMs * 3.6).toFixed(1)} km/h</Text>
         </View>
         <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Avg Speed</Text>
-          <Text style={styles.metricVal}>
-            {(averageSpeedMs * 3.6).toFixed(1)} km/h
-          </Text>
+          <Text style={styles.metricLabel}>Demo stake</Text>
+          <Text style={styles.metricVal}>{commitment ? formatRupees(commitment.stakeAmountPaise) : '—'}</Text>
         </View>
         <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>GPS Sync</Text>
-          <Text style={styles.metricVal}>
-            {points.length} pts{unsyncedCount > 0 ? ` (${unsyncedCount} queued)` : ''}
-          </Text>
+          <Text style={styles.metricLabel}>GPS points</Text>
+          <Text style={styles.metricVal}>{points.length}</Text>
+          {unsyncedCount > 0 && <Text style={styles.metricLabel}>{unsyncedCount} queued</Text>}
         </View>
       </View>
 
@@ -198,8 +204,8 @@ export default function ActiveActivityScreen() {
             {latestPoint
               ? 'Map unavailable in this build. Your GPS route is still recorded.'
               : isTrackingThisCommitment
-              ? 'Waiting for first GPS fix… Samples are buffered locally in SQLite.'
-              : 'Press Start Run to begin foreground & background GPS tracking.'}
+              ? 'Finding your GPS signal…'
+              : 'Tap Start run to track your route, even when the screen is locked.'}
           </Text>
         </View>
       )}
@@ -217,7 +223,7 @@ export default function ActiveActivityScreen() {
           {starting ? (
             <ActivityIndicator color={COLORS.ivory} />
           ) : (
-            <Text style={styles.primaryBtnText}>Start Run</Text>
+            <Text style={styles.primaryBtnText}>Start run</Text>
           )}
         </TouchableOpacity>
       ) : (
@@ -239,7 +245,7 @@ export default function ActiveActivityScreen() {
             {finishing ? (
               <ActivityIndicator color={COLORS.ivory} />
             ) : (
-              <Text style={styles.primaryBtnText}>Finish Run</Text>
+              <Text style={styles.primaryBtnText}>Finish run</Text>
             )}
           </TouchableOpacity>
 
@@ -251,7 +257,7 @@ export default function ActiveActivityScreen() {
             }
           >
             <Text style={styles.reportBtnText}>
-              GPS or App Problem? Report Interruption
+              Report a GPS or app issue
             </Text>
           </TouchableOpacity>
         </View>
@@ -261,91 +267,29 @@ export default function ActiveActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.ivory },
-  content: { padding: 20, gap: 16, paddingBottom: 40 },
-  headerCard: {
-    backgroundColor: COLORS.forest,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    gap: 6,
-  },
-  eyebrow: {
-    color: COLORS.amber,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-  },
+  container: ui.page,
+  content: ui.content,
+  headerCard: { ...ui.hero, gap: 14, paddingVertical: 26 },
+  eyebrow: { ...ui.eyebrow, textAlign: 'center' },
   timer: {
-    color: COLORS.ivory,
-    fontSize: 48,
-    fontWeight: '900',
-    fontVariant: ['tabular-nums'],
+    ...ui.value, color: COLORS.white, fontSize: 60, letterSpacing: -2,
+    textAlign: 'center', marginBottom: 8,
   },
-  targetText: {
-    color: COLORS.ivoryMuted,
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  metricsRow: { flexDirection: 'row', gap: 10 },
-  metricCard: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 4,
-  },
-  metricLabel: { fontSize: 11, color: COLORS.forestMuted, fontWeight: '600' },
-  metricVal: { fontSize: 15, color: COLORS.forest, fontWeight: '800' },
-  mapWrapper: {
-    height: 240,
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
+  targetText: { color: COLORS.ivoryMuted, fontSize: 14 },
+  targetValue: { color: COLORS.white, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  metricsRow: { ...ui.card, flexDirection: 'row', flexWrap: 'wrap' },
+  metricCard: { flexGrow: 1, flexBasis: 80, gap: 6 },
+  metricLabel: { fontSize: 13, color: COLORS.forestMuted },
+  metricVal: { ...ui.value, fontSize: 18 },
+  mapWrapper: { height: 240, borderRadius: 24, overflow: 'hidden' },
   map: { flex: 1 },
-  mapPlaceholder: {
-    height: 180,
-    borderRadius: 14,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  mapPlaceholderText: {
-    textAlign: 'center',
-    color: COLORS.forestMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '700' },
+  mapPlaceholder: { ...ui.card, backgroundColor: COLORS.mint },
+  mapPlaceholderText: { ...ui.body, color: COLORS.forest, textAlign: 'center' },
+  errorText: ui.error,
   actions: { gap: 12 },
-  primaryBtn: {
-    backgroundColor: COLORS.forest,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  finishBtn: {
-    backgroundColor: COLORS.amber,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: COLORS.ivory, fontSize: 16, fontWeight: '800' },
-  reportBtn: {
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  reportBtnText: {
-    color: COLORS.forest,
-    fontSize: 13,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
-  },
+  primaryBtn: ui.button,
+  finishBtn: { ...ui.button, backgroundColor: COLORS.danger },
+  primaryBtnText: ui.buttonText,
+  reportBtn: { alignItems: 'center', paddingVertical: 14 },
+  reportBtnText: { color: COLORS.green, fontSize: 15, fontWeight: '700' },
 });

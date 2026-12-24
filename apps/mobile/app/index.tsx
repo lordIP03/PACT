@@ -1,6 +1,8 @@
+import { ui } from '@/constants/ui';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -60,31 +62,53 @@ export default function OnboardingScreen() {
       contentContainerStyle={styles.content}
     >
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>ACCOUNTABILITY THROUGH COMMITMENT</Text>
+        <Image source={require('../assets/trail.png')} resizeMode="stretch" style={styles.trail} accessible={false} />
         <Text style={styles.logo}>PACT</Text>
-        <Text style={styles.tagline}>
-          Your word. Your commitment. Your money.
-        </Text>
+        <Text style={styles.tagline}>Make time{'\n'}for your run.</Text>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>How PACT Works (Simulated MVP)</Text>
-        <Text style={styles.ruleItem}>
-          1. Schedule a running session and stake at least ₹10 of simulated funds.
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={styles.primaryBtn}
+          onPress={() => router.push('/(auth)/register')}
+        >
+          <Text style={styles.primaryBtnText}>Create account</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.outlineBtn}
+          onPress={() => router.push('/(auth)/login')}
+        >
+          <Text style={styles.outlineBtnText}>Sign in</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={ui.card}>
+        <Text style={ui.heading}>How a pact works</Text>
+        <Text style={ui.body}>
+          Choose when and how long to run. Put at least ₹10 of simulated funds on your pact.
+          Cancel at least 2 hours before the start to release your stake.
         </Text>
-        <Text style={styles.ruleItem}>
-          2. Cancel up to 2 hours before start to release your stake freely.
-        </Text>
-        <Text style={styles.ruleItem}>
-          3. Start within 20 minutes of scheduled time, reach ≥ 75% duration, and cover ≥ 1 km via GPS.
-        </Text>
-        <Text style={styles.ruleItem}>
-          4. Succeed → 100% stake returned. Miss a locked run → 100% allocated to simulated charity. Genuine device crashes go to manual review.
+        <View style={styles.targets}>
+          {[
+            ['20 min', 'Start window'],
+            ['75%', 'Run time'],
+            ['1 km', 'GPS distance'],
+          ].map(([value, label]) => (
+            <View key={label} style={styles.target}>
+              <Text style={styles.value}>{value}</Text>
+              <Text style={styles.caption}>{label}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={ui.body}>
+          Start within 20 minutes of your scheduled time, run for at least 75% of your plan
+          and cover at least 1 km to earn your full stake back. Miss a locked run and your
+          stake goes to simulated charity. We review device crashes manually.
         </Text>
       </View>
 
       <View style={styles.permissionBox}>
-        <Text style={styles.permissionTitle}>GPS Verification Permission</Text>
+        <Text style={styles.permissionTitle}>Track your route</Text>
         <Text style={styles.permissionBody}>
           PACT records GPS only while an activity session is active so your
           distance and duration can be verified, even if you lock your screen.
@@ -94,140 +118,35 @@ export default function OnboardingScreen() {
           style={styles.secondaryBtn}
           onPress={() => void handleEnableLocation()}
         >
-          <Text style={styles.secondaryBtnText}>Grant Location Permission</Text>
+          <Text style={styles.secondaryBtnText}>Allow location access</Text>
         </TouchableOpacity>
       </View>
 
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.primaryBtn}
-          onPress={() => router.push('/(auth)/register')}
-        >
-          <Text style={styles.primaryBtnText}>Create Account</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.outlineBtn}
-          onPress={() => router.push('/(auth)/login')}
-        >
-          <Text style={styles.outlineBtnText}>I Already Have an Account</Text>
-        </TouchableOpacity>
-      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingTop: 64,
-    paddingBottom: 40,
-    gap: 20,
-  },
-  hero: {
-    gap: 6,
-  },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-    color: COLORS.amber,
-  },
-  logo: {
-    fontSize: 56,
-    fontWeight: '900',
-    color: COLORS.forest,
-    letterSpacing: -2,
-  },
-  tagline: {
-    fontSize: 16,
-    color: COLORS.forestMuted,
-  },
-  card: {
-    backgroundColor: COLORS.forest,
-    borderRadius: 14,
-    padding: 20,
-    gap: 10,
-  },
-  cardTitle: {
-    color: COLORS.ivory,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  ruleItem: {
-    color: COLORS.ivoryMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  permissionBox: {
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 10,
-  },
-  permissionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.forest,
-  },
-  permissionBody: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: COLORS.forestMuted,
-  },
-  permissionStatus: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.amber,
-  },
-  secondaryBtn: {
-    backgroundColor: COLORS.forestSubtle,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  secondaryBtnText: {
-    color: COLORS.forest,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  actions: {
-    gap: 12,
-    marginTop: 4,
-  },
-  primaryBtn: {
-    backgroundColor: COLORS.forest,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    color: COLORS.ivory,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  outlineBtn: {
-    borderWidth: 1.5,
-    borderColor: COLORS.forest,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  outlineBtnText: {
-    color: COLORS.forest,
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  loadingContainer: { ...ui.page, justifyContent: 'center', alignItems: 'center' },
+  container: ui.page,
+  content: { ...ui.content, paddingTop: 50 },
+  hero: { ...ui.hero, minHeight: 192, justifyContent: 'space-between' },
+  trail: { position: 'absolute', top: 0, right: 0, width: '100%', height: '100%' },
+  logo: { color: COLORS.lime, fontWeight: '900', fontSize: 18, letterSpacing: 1.6 },
+  tagline: { ...ui.title, color: COLORS.white, width: '65%', fontSize: 29 },
+  targets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingVertical: 6 },
+  target: { flexGrow: 1, flexBasis: 75, gap: 4 },
+  value: { ...ui.value, color: COLORS.green, fontSize: 21 },
+  caption: { fontSize: 12, color: COLORS.forestMuted },
+  permissionBox: ui.card,
+  permissionTitle: ui.heading,
+  permissionBody: ui.body,
+  permissionStatus: { ...ui.body, fontWeight: '700' },
+  secondaryBtn: { ...ui.button, backgroundColor: COLORS.mint },
+  secondaryBtnText: { ...ui.buttonText, color: COLORS.forest },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  primaryBtn: { ...ui.button, flexGrow: 2 },
+  primaryBtnText: ui.buttonText,
+  outlineBtn: { ...ui.button, flexGrow: 1, backgroundColor: COLORS.white },
+  outlineBtnText: { ...ui.buttonText, color: COLORS.forest },
 });

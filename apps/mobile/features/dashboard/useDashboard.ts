@@ -4,19 +4,9 @@ import { useFocusEffect } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getLocalActiveSession } from '@/storage/gpsDatabase';
-import { cancelCommitmentApi, getWalletApi, listCommitmentsApi } from '@/services/apiClient';
+import { cancelCommitmentApi, getWalletApi } from '@/services/apiClient';
 import { groupRuns } from './runs';
-
-async function loadRuns(token: string) {
-  const first = await listCommitmentsApi(token, 1, 100);
-  const runs = new Map(first.items.map(item => [item.id, item]));
-  for (let page = 2; (page - 1) * first.pageSize < first.total; page++) {
-    const result = await listCommitmentsApi(token, page, first.pageSize);
-    if (!result.items.length) break;
-    for (const item of result.items) runs.set(item.id, item);
-  }
-  return Array.from(runs.values());
-}
+import { useRuns } from './useRuns';
 
 export function useDashboard() {
   const { user, accessToken } = useAuth();
@@ -29,11 +19,7 @@ export function useDashboard() {
     queryFn: () => getWalletApi(accessToken!),
     enabled: Boolean(accessToken),
   });
-  const runs = useQuery({
-    queryKey: ['commitments', user?.id],
-    queryFn: () => loadRuns(accessToken!),
-    enabled: Boolean(accessToken),
-  });
+  const runs = useRuns();
   const refresh = useCallback(async () => {
     if (!accessToken) return;
     await Promise.all(['wallet', 'commitments'].map(key =>
@@ -92,5 +78,5 @@ export function useDashboard() {
     onError: (error) => Alert.alert('Could not cancel pact', error.message),
   });
 
-  return { user, now, wallet, runs, refresh, cancel, localId, ...groups };
+  return { user, now, wallet, runs, refresh, cancel, localId, focused, ...groups };
 }

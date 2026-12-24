@@ -1,3 +1,5 @@
+import { ui } from '@/constants/ui';
+import { ProgressTrack } from '@/components/ProgressTrack';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -77,49 +79,33 @@ export default function WalletScreen() {
       }
     >
       <View style={styles.summaryCard}>
-        <Text style={styles.eyebrow}>SIMULATED WALLET LEDGER</Text>
-        <Text style={styles.bigBalance}>
+        <Text style={ui.eyebrow}>SIMULATED BALANCE</Text>
+        <Text style={styles.bigBalance} adjustsFontSizeToFit numberOfLines={1}>
           {w ? formatRupees(w.availableBalancePaise) : '—'}
         </Text>
-        <Text style={styles.subBalance}>Available virtual balance (not real money)</Text>
-
-        <View style={styles.grid}>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricLabel}>Locked</Text>
-            <Text style={styles.metricVal}>
-              {w ? formatRupees(w.lockedBalancePaise) : '—'}
-            </Text>
-          </View>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricLabel}>Returned</Text>
-            <Text style={styles.metricVal}>
-              {w ? formatRupees(w.totalReturnedPaise) : '—'}
-            </Text>
-          </View>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricLabel}>Forfeited</Text>
-            <Text style={styles.metricVal}>
-              {w ? formatRupees(w.totalForfeitedPaise) : '—'}
-            </Text>
-          </View>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricLabel}>Charity Alloc.</Text>
-            <Text style={styles.metricVal}>
-              {w ? formatRupees(w.totalCharityAllocatedPaise) : '—'}
-            </Text>
-          </View>
+        <Text style={styles.subBalance}>Available for your next run</Text>
+        {w && (
+          <ProgressTrack value={w.availableBalancePaise}
+            target={w.availableBalancePaise + w.lockedBalancePaise}
+            color={COLORS.lime} background={w.lockedBalancePaise ? COLORS.peach : '#40645A'} />
+        )}
+        <View style={ui.row}>
+          <Text style={styles.metricLabel}>Locked in pacts</Text>
+          <Text style={styles.locked}>{w ? formatRupees(w.lockedBalancePaise) : '—'}</Text>
         </View>
       </View>
 
       <View style={styles.demoCard}>
-        <Text style={styles.demoTitle}>[DEMO] Add Simulated Funds</Text>
+        <Text style={styles.demoTitle}>Add simulated funds</Text>
         <Text style={styles.demoBody}>
-          Prototype testing only — no real deposits or payment rails.
+          Tap an amount to add demo funds.
         </Text>
         <View style={styles.btnRow}>
           {[50, 100, 500].map((amt) => (
             <TouchableOpacity
               key={amt}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: topupMutation.isPending }}
               style={styles.demoBtn}
               disabled={topupMutation.isPending}
               onPress={() => topupMutation.mutate(amt)}
@@ -134,14 +120,32 @@ export default function WalletScreen() {
         {notice ? <Text style={styles.noticeText}>{notice}</Text> : null}
       </View>
 
+      <View style={ui.card}>
+        <Text style={ui.heading}>All-time totals</Text>
+        <View style={styles.totals}>
+          <View style={styles.metricBox}>
+            <Text style={ui.body}>Returned</Text>
+            <Text style={styles.metricVal}>{w ? formatRupees(w.totalReturnedPaise) : '—'}</Text>
+          </View>
+          <View style={styles.metricBox}>
+            <Text style={ui.body}>Forfeited</Text>
+            <Text style={styles.metricVal}>{w ? formatRupees(w.totalForfeitedPaise) : '—'}</Text>
+          </View>
+          <View style={styles.metricBox}>
+            <Text style={ui.body}>Charity</Text>
+            <Text style={styles.metricVal}>{w ? formatRupees(w.totalCharityAllocatedPaise) : '—'}</Text>
+          </View>
+        </View>
+      </View>
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>
-          Transaction Ledger ({txQuery.data?.total ?? 0})
+          Transactions ({txQuery.data?.total ?? 0})
         </Text>
         {(txQuery.data?.items ?? []).length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              No ledger entries yet. Add simulated demo funds above to start.
+              Your wallet activity will appear here.
             </Text>
           </View>
         ) : (
@@ -168,66 +172,40 @@ export default function WalletScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.ivory },
-  content: { padding: 20, gap: 18, paddingBottom: 40 },
-  summaryCard: {
-    backgroundColor: COLORS.forest,
-    borderRadius: 16,
-    padding: 20,
-    gap: 8,
-  },
-  eyebrow: {
-    color: COLORS.amber,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-  },
-  bigBalance: { color: COLORS.ivory, fontSize: 36, fontWeight: '900' },
-  subBalance: { color: COLORS.ivoryMuted, fontSize: 12, marginBottom: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  metricBox: {
-    width: '47%',
-    backgroundColor: 'rgba(242, 235, 221, 0.1)',
-    borderRadius: 10,
-    padding: 10,
-  },
-  metricLabel: { color: COLORS.ivoryMuted, fontSize: 11 },
-  metricVal: { color: COLORS.ivory, fontSize: 16, fontWeight: '800', marginTop: 2 },
-  demoCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 10,
-  },
-  demoTitle: { fontSize: 15, fontWeight: '800', color: COLORS.forest },
-  demoBody: { fontSize: 13, color: COLORS.forestMuted },
-  btnRow: { flexDirection: 'row', gap: 10 },
+  container: ui.page,
+  content: ui.content,
+  summaryCard: ui.hero,
+  bigBalance: { ...ui.value, fontSize: 46, color: COLORS.white, letterSpacing: -1.6 },
+  subBalance: { color: COLORS.ivoryMuted, fontSize: 14, marginBottom: 10 },
+  locked: { color: COLORS.peach, fontSize: 17, fontWeight: '700' },
+  totals: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  metricBox: { flexBasis: 76, flexGrow: 1, gap: 4 },
+  metricLabel: { color: COLORS.ivoryMuted, fontSize: 14 },
+  metricVal: { ...ui.value, fontSize: 19 },
+  demoCard: { ...ui.card, gap: 8 },
+  demoTitle: ui.heading,
+  demoBody: ui.body,
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   demoBtn: {
-    flex: 1,
-    backgroundColor: COLORS.amber,
-    paddingVertical: 11,
-    borderRadius: 10,
+    minHeight: 48,
+    minWidth: 48,
+    maxWidth: '100%',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 24,
+    backgroundColor: COLORS.mint,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  demoBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 14 },
+  demoBtnText: { color: COLORS.forest, fontWeight: '800', fontSize: 14 },
   noticeText: { fontSize: 12, fontWeight: '600', color: COLORS.forest },
-  section: { gap: 10 },
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: COLORS.forest },
-  emptyCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  emptyText: { fontSize: 13, color: COLORS.forestMuted },
+  section: ui.card,
+  sectionTitle: ui.heading,
+  emptyCard: { paddingVertical: 12 },
+  emptyText: ui.body,
   txRow: {
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
@@ -240,6 +218,6 @@ const styles = StyleSheet.create({
     textTransform: 'capitalize',
   },
   txDesc: { fontSize: 12, color: COLORS.forestMuted },
-  txDate: { fontSize: 11, color: COLORS.forestMuted, opacity: 0.7 },
-  txAmount: { fontSize: 15, fontWeight: '900', color: COLORS.forest },
+  txDate: { fontSize: 12, color: COLORS.forestMuted, marginTop: 4 },
+  txAmount: { maxWidth: '42%', textAlign: 'right', fontSize: 15, fontWeight: '900', color: COLORS.forest },
 });

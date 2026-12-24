@@ -1,3 +1,6 @@
+import { ui } from '@/constants/ui';
+import { RunWeek } from '@/components/RunWeek';
+import { WeatherChip } from '@/components/WeatherChip';
 import { useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, RefreshControl, ScrollView, StatusBar,
@@ -5,11 +8,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { useIsFocused } from '@react-navigation/native';
 import { COMMITMENT_RULES } from '@pact/shared';
 import { COLORS, formatDateTime, formatRupees } from '@/constants/theme';
 import { canCancel, runState } from '@/features/dashboard/runs';
 import { useDashboard } from '@/features/dashboard/useDashboard';
+import { getStreak } from '@/features/dashboard/streak';
 import type { CommitmentItem } from '@/services/apiClient';
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -49,8 +52,8 @@ function statusLabel(state: string) {
 }
 
 export default function DashboardScreen() {
-  const { user, now, runs, wallet, refresh, cancel, next, upcoming, history, completed, localId } = useDashboard();
-  const focused = useIsFocused();
+  const { user, now, runs, wallet, refresh, cancel, next, upcoming, history, completed, localId, focused } = useDashboard();
+  const streak = runs.data && getStreak(runs.data, now);
   const [refreshing, setRefreshing] = useState(false);
   const [limit, setLimit] = useState(5);
   const hour = new Date(now).getHours();
@@ -101,7 +104,7 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView style={s.page} edges={['top', 'left', 'right']}>
-      {focused && <StatusBar barStyle="dark-content" backgroundColor="#FAF7EF" />}
+      {focused && <StatusBar barStyle="dark-content" backgroundColor={COLORS.ivory} />}
       <ScrollView contentContainerStyle={s.content} refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={async () => {
           setRefreshing(true);
@@ -110,11 +113,13 @@ export default function DashboardScreen() {
       }>
         <View style={s.top}>
           <View style={s.logo}>
-            {[10, 15, 20].map(height => <View key={height} style={[s.stripe, { height },
-              height === 20 && { backgroundColor: COLORS.amber }]} />)}
+            <Image source={require('../../assets/handshake.png')} style={s.handshake} resizeMode="contain" accessible={false} />
             <Text style={s.wordmark}>PACT</Text>
           </View>
-          <Text style={s.date}>{date.format(now)}</Text>
+          <View style={s.dateGroup}>
+            <Text style={s.date}>{date.format(now)}</Text>
+            {focused && <WeatherChip />}
+          </View>
         </View>
         <Text accessibilityRole="header" style={s.title} numberOfLines={2}>
           {greeting}{name ? ', ' + name : ''}
@@ -129,19 +134,19 @@ export default function DashboardScreen() {
             <Text style={s.rowTitle}>Couldn’t load your runs. Tap to retry.</Text>
           </TouchableOpacity> :
           <View style={s.hero}>
-            <Image source={require('../../assets/trail.png')} style={s.art} resizeMode="stretch" />
+            <Image source={require('../../assets/trail.png')} style={s.art} resizeMode="stretch" accessible={false} />
             <View style={s.heroTop}>
-              <Text style={s.eyebrow}>{active ? 'IN PROGRESS' : ready ? 'READY TO RUN' : next ? 'NEXT RUN' : 'NEXT PACT'}</Text>
+              <Text style={s.eyebrow}>{active ? 'IN PROGRESS' : ready ? 'READY TO RUN' : next ? 'NEXT RUN' : 'RUNNING'}</Text>
               <Text style={s.headline} adjustsFontSizeToFit numberOfLines={1}>
-                {scheduled ? time.format(scheduled) : 'Plan a run'}
+                {scheduled ? time.format(scheduled) : 'Your next run'}
               </Text>
-              <Text style={s.meta}>{next ? day : 'No runs scheduled'}</Text>
+              <Text style={s.meta}>{next ? day : 'Choose your start time'}</Text>
               {next && <Text style={s.meta}>{summary(next)}</Text>}
             </View>
             <Text style={s.hint}>{next
               ? active ? 'GPS session in progress' : 'Start by ' + deadlineLabel
               : lowBalance ? 'Add ' + formatRupees(minStake) + ' or more to your demo wallet.'
-                : 'Choose a time and stake from ' + formatRupees(minStake) + ' in demo funds.'}</Text>
+                : 'Demo stakes from ' + formatRupees(minStake)}</Text>
             <TouchableOpacity accessibilityRole="button" style={s.button} disabled={cancel.isPending}
               onPress={next ? () => openItem(next) : lowBalance ? openWallet : planRun}>
               <Text style={s.buttonText}>{cancel.isPending ? 'Cancelling…' : action}</Text>
@@ -153,6 +158,7 @@ export default function DashboardScreen() {
             <Text style={s.warning}>Some data may be out of date. Tap to retry.</Text>
           </TouchableOpacity>}
 
+        {streak && <RunWeek streak={streak} />}
         <TouchableOpacity accessibilityRole="button" style={s.panel} onPress={openWallet}>
           <View style={s.top}>
             <Text style={s.rowTitle}>Wallet <Text style={s.small}> · Simulated</Text></Text>
@@ -161,20 +167,26 @@ export default function DashboardScreen() {
           <View style={s.balances}>
             <View style={s.flex}>
               <Text style={s.small}>Available</Text>
-              <Text style={s.amount}>{wallet.data ? formatRupees(wallet.data.availableBalancePaise) : '—'}</Text>
+              <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>{wallet.data ? formatRupees(wallet.data.availableBalancePaise) : '—'}</Text>
             </View>
             <View style={[s.flex, s.locked]}>
               <Text style={s.small}>Committed</Text>
-              <Text style={s.amount}>{wallet.data ? formatRupees(wallet.data.lockedBalancePaise) : '—'}</Text>
+              <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>{wallet.data ? formatRupees(wallet.data.lockedBalancePaise) : '—'}</Text>
             </View>
           </View>
         </TouchableOpacity>
 
-        {upcoming.length > 0 && <View>
+        {!streak && (
+          <TouchableOpacity accessibilityRole="button" style={s.panel} onPress={() => router.push('/streak')}>
+            <Text style={s.rowTitle}>Run streak  ›</Text>
+          </TouchableOpacity>
+        )}
+
+        {upcoming.length > 0 && <View style={ui.card}>
           <Text style={s.section}>Upcoming</Text>
           {upcoming.map(row)}
         </View>}
-        {runs.data && <View>
+        {runs.data && <View style={ui.card}>
           <View style={s.top}>
             <Text style={s.section}>Run history</Text>
             <Text style={s.small}>{completed} completed</Text>
@@ -190,39 +202,39 @@ export default function DashboardScreen() {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FAF7EF' },
-  content: { padding: 16, gap: 16, paddingBottom: 32, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  page: ui.page,
+  content: { ...ui.content, paddingTop: 12 },
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 3 },
-  stripe: { width: 5, borderRadius: 1, transform: [{ skewX: '-18deg' }], backgroundColor: COLORS.forest },
-  wordmark: { marginLeft: 5, color: COLORS.forest, fontWeight: '900', fontSize: 19, letterSpacing: 1.4 },
+  logo: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  handshake: { width: 44, height: 24 },
+  wordmark: { color: COLORS.forest, fontWeight: '900', fontSize: 19, letterSpacing: 1.4 },
+  dateGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginLeft: 'auto' },
   date: { color: COLORS.forestMuted, fontSize: 13, fontWeight: '600' },
-  title: { fontSize: 25, color: COLORS.forest, fontWeight: '800', letterSpacing: -0.7 },
+  title: ui.title,
   loader: { minHeight: 200 },
-  hero: { backgroundColor: COLORS.forest, borderRadius: 23, padding: 18, overflow: 'hidden' },
+  hero: { ...ui.hero, gap: 4 },
   art: { position: 'absolute', top: 0, right: 0, width: '100%', height: undefined, aspectRatio: 360 / 190 },
-  heroTop: { width: '64%', minHeight: 113, gap: 3 },
-  eyebrow: { color: '#FFC88B', fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  heroTop: { width: '60%', minHeight: 113, gap: 3 },
+  eyebrow: ui.eyebrow,
   headline: { color: '#FFFDF6', fontSize: 32, fontWeight: '800', letterSpacing: -1, marginVertical: 2 },
   meta: { color: '#FFFDF6', fontWeight: '600', fontSize: 14 },
-  hint: { color: '#E0EDE5', fontSize: 13, marginTop: 10, marginBottom: 13 },
-  button: { backgroundColor: '#FFCB89', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10,
+  hint: { color: COLORS.ivoryMuted, fontSize: 14, marginTop: 6, marginBottom: 10, maxWidth: '72%' },
+  button: { backgroundColor: COLORS.lime, borderRadius: 28, paddingHorizontal: 16, paddingVertical: 10,
     minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   buttonText: { color: COLORS.forest, fontSize: 16, fontWeight: '800', flexShrink: 1 },
   arrow: { color: COLORS.forest, fontSize: 21, fontWeight: '700' },
-  panel: { borderRadius: 19, backgroundColor: '#FFFEFA', borderWidth: 1, borderColor: '#E7E4DA',
-    paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
+  panel: ui.card,
   balances: { flexDirection: 'row', gap: 8 },
   locked: { borderLeftWidth: 1, borderLeftColor: COLORS.border, paddingLeft: 14 },
-  amount: { color: COLORS.forest, fontSize: 21, fontWeight: '800', marginTop: 3 },
+  amount: ui.value,
   small: { color: COLORS.forestMuted, fontSize: 12, fontWeight: '500' },
-  section: { color: COLORS.forest, fontSize: 19, fontWeight: '800' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, gap: 8,
+  section: ui.heading,
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 8,
     borderBottomColor: COLORS.border, borderBottomWidth: StyleSheet.hairlineWidth },
   rowTitle: { fontSize: 15, fontWeight: '700', color: COLORS.forest, marginBottom: 3 },
   badge: { fontSize: 12, fontWeight: '700', borderRadius: 12, overflow: 'hidden', maxWidth: '45%',
-    backgroundColor: '#E0EBDF', color: COLORS.forest, paddingHorizontal: 10, paddingVertical: 5 },
+    backgroundColor: COLORS.mint, color: COLORS.forest, paddingHorizontal: 10, paddingVertical: 5 },
   failed: { backgroundColor: '#F9E6D6', color: COLORS.danger },
   warning: { color: COLORS.danger, paddingVertical: 8 },
   empty: { color: COLORS.forestMuted, marginTop: 12 },
