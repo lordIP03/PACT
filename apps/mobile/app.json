@@ -40,6 +40,16 @@
     "scheme": "pact",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "hasAndroidMapsKey": false,
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "c682b956-ce39-4022-8768-0fb3e97ba39f"
+      }
+    },
+    "owner": "lordips-changu-manguz"
   }
 }

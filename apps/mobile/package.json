@@ -4,6 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "eas-build-post-install": "npm run build --workspace=@pact/shared && node scripts/prepare-sqlite.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
