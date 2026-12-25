@@ -1,7 +1,7 @@
 import type { Palette } from '@/constants/theme';
 import { useTheme } from '@/constants/ui';
 import { Tabs, Redirect } from 'expo-router';
-import { Image, Text, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/AuthContext';
 
@@ -42,14 +42,6 @@ export default function TabsLayout() {
       }} />
       <Tabs.Screen name="create" options={{
         title: 'New Pact', tabBarIcon: icon(require('../../assets/create.png'), colors),
-      }} />
-      <Tabs.Screen name="weather" options={{
-        title: 'Weather',
-        tabBarIcon: ({ color, focused }) => (
-          <View style={{ paddingHorizontal: 13, borderRadius: 16, backgroundColor: focused ? colors.lime : 'transparent' }}>
-            <Text style={{ color: focused ? colors.onLime : color, fontSize: 24, lineHeight: 30 }}>☀︎</Text>
-          </View>
-        ),
       }} />
       <Tabs.Screen name="wallet" options={{
         title: 'Wallet', tabBarIcon: icon(require('../../assets/wallet.png'), colors),

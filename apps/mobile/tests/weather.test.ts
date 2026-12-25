@@ -5,7 +5,7 @@ jest.mock('react-native', () => ({
   AppState: { currentState: 'active' },
   StyleSheet: { create: (styles: unknown) => styles },
 }));
-jest.mock('expo-router', () => ({}));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('expo-location', () => ({
   getForegroundPermissionsAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),

@@ -1,6 +1,8 @@
 import { createThemedStyles } from '@/constants/ui';
 import { AppState, StyleSheet, Text, TouchableOpacity } from 'react-native';
-import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
+import { WeatherDetails } from './WeatherDetails';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 
@@ -54,19 +56,32 @@ export function useWeather(enabled = true) {
 
 export function WeatherChip() {
   const { styles } = useStyles();
-  const { data } = useWeather();
+  const [open, setOpen] = useState(false);
+  const focused = useIsFocused();
+  const query = useWeather(focused);
+  const { data, refetch } = query;
+  useEffect(() => {
+    if (!focused) return;
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void refetch({ cancelRefetch: false });
+    });
+    return () => listener.remove();
+  }, [focused, refetch]);
   const weather = typeof data === 'object' && data;
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={weather ? `${weather.description}, ${weather.degrees} degrees Celsius. Open weather` : 'Open weather'}
-      hitSlop={8}
-      onPress={() => router.navigate('/(tabs)/weather' as never)}
-      style={styles.chip}
-    >
-      <Text style={styles.text}>{weather ? `${weather.icon} ${weather.degrees}°C` : 'Weather'}</Text>
-    </TouchableOpacity>
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={weather ? `${weather.description}, ${weather.degrees} degrees Celsius. Open weather` : 'Open weather'}
+        hitSlop={8}
+        onPress={() => setOpen(true)}
+        style={styles.chip}
+      >
+        <Text style={styles.text}>{weather ? `${weather.icon} ${weather.degrees}°C` : 'Weather'}</Text>
+      </TouchableOpacity>
+      {open && <WeatherDetails query={query} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

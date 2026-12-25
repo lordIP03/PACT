@@ -1,5 +1,16 @@
 import type { CommitmentItem } from '@/services/apiClient';
 
+// Reuse the displayed time across quick tab switches unless a run or minute changes.
+export function nextDashboardTick(items: CommitmentItem[], now: number) {
+  let next = now - (now % 60000) + 60000;
+  for (const run of items) {
+    for (const at of [Date.parse(run.scheduledStartAt), Date.parse(run.latestStartAt) + 1]) {
+      if (at > now && at < next) next = at;
+    }
+  }
+  return next;
+}
+
 export function runState(run: CommitmentItem, now: number) {
   const session = run.activitySession?.status;
   if (run.status === 'cancelled') return 'cancelled';

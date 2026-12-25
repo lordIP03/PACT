@@ -1,4 +1,4 @@
-import { canCancel, groupRuns, runState } from '@/features/dashboard/runs';
+import { canCancel, groupRuns, nextDashboardTick, runState } from '@/features/dashboard/runs';
 import type { CommitmentItem } from '@/services/apiClient';
 
 const now = Date.parse('2026-12-23T06:40:00Z');
@@ -26,6 +26,18 @@ test('both endpoints of the start window are eligible', () => {
   const end = Date.parse(item.latestStartAt);
   expect(runState(item, end)).toBe('ready');
   expect(runState(item, end + 1)).toBe('settling');
+});
+
+test('quick tab changes reuse the clock until the next minute or a run boundary', () => {
+  const item = run('next', 0.5);
+  const start = Date.parse(item.scheduledStartAt);
+  expect(nextDashboardTick([], now + 1234)).toBe(now + 60000);
+  expect(nextDashboardTick([item], now)).toBe(start);
+  expect(nextDashboardTick([item], now + 1234)).toBe(start);
+  expect(nextDashboardTick([item], start)).toBe(now + 60000);
+  const end = Date.parse(item.latestStartAt);
+  expect(nextDashboardTick([item], end)).toBe(end + 1);
+  expect(runState(item, nextDashboardTick([item], end))).toBe('settling');
 });
 
 test('an ongoing run wins even past the start window, then ready, then future', () => {

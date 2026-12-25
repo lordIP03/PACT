@@ -1,18 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert, AppState } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getLocalActiveSession } from '@/storage/gpsDatabase';
 import { cancelCommitmentApi, getWalletApi } from '@/services/apiClient';
-import { groupRuns } from './runs';
+import { groupRuns, nextDashboardTick } from './runs';
 import { useRuns } from './useRuns';
+
+// Stop side effects on blur without changing the outgoing screen's render state.
+function useVisibleEffect(start: () => () => void) {
+  useFocusEffect(useCallback(() => {
+    let stop: (() => void) | undefined;
+    function update(active: boolean) {
+      if (active) stop ??= start();
+      else {
+        stop?.();
+        stop = undefined;
+      }
+    }
+    update(AppState.currentState == null || AppState.currentState === 'active');
+    const listener = AppState.addEventListener('change', state => update(state === 'active'));
+    return () => {
+      listener.remove();
+      stop?.();
+    };
+  }, [start]));
+}
 
 export function useDashboard() {
   const { user, accessToken } = useAuth();
   const client = useQueryClient();
-  const [now, setNow] = useState(Date.now);
-  const [focused, setFocused] = useState(false);
+  const [clock, setClock] = useState(Date.now);
   const [localId, setLocalId] = useState<string | null>(null);
   const wallet = useQuery({
     queryKey: ['wallet'],
@@ -20,6 +39,11 @@ export function useDashboard() {
     enabled: Boolean(accessToken),
   });
   const runs = useRuns();
+  const now = Math.max(clock, runs.dataUpdatedAt);
+  const { groups, nextTick } = useMemo(() => ({
+    groups: groupRuns(runs.data ?? [], now),
+    nextTick: nextDashboardTick(runs.data ?? [], now),
+  }), [runs.data, now]);
   const refresh = useCallback(async () => {
     if (!accessToken) return;
     await Promise.all(['wallet', 'commitments'].map(key =>
@@ -27,47 +51,34 @@ export function useDashboard() {
     ));
   }, [accessToken, client]);
 
-  useFocusEffect(useCallback(() => {
+  useVisibleEffect(useCallback(() => {
     let mounted = true;
-    function resume() {
-      setNow(Date.now());
-      setFocused(true);
-      void refresh();
-      void getLocalActiveSession().then(session => {
-        if (mounted) setLocalId(session?.commitmentId ?? null);
-      }).catch(() => { if (mounted) setLocalId(null); });
-    }
-    resume();
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') resume();
-      else setFocused(false);
-    });
-    return () => {
-      mounted = false;
-      subscription.remove();
-      setFocused(false);
-    };
-  }, [refresh]));
-
-  const groups = groupRuns(runs.data ?? [], now);
-  useEffect(() => {
-    if (!focused) return;
-    // Wake at the next start or expiry, and at least once a minute for the date.
-    let delay = 60000;
-    for (const run of runs.data ?? []) {
-      for (const at of [Date.parse(run.scheduledStartAt), Date.parse(run.latestStartAt) + 1]) {
-        if (at > now) delay = Math.min(delay, at - Date.now());
+    if (accessToken) {
+      for (const key of ['wallet', 'commitments']) {
+        void client.refetchQueries({ queryKey: [key], type: 'active', stale: true }, { cancelRefetch: false });
       }
     }
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(1, delay));
-    return () => clearTimeout(timer);
-  }, [focused, runs.data, now]);
+    void getLocalActiveSession().then(session => {
+      if (mounted) setLocalId(session?.commitmentId ?? null);
+    }).catch(() => { if (mounted) setLocalId(null); });
+    return () => { mounted = false; };
+  }, [accessToken, client]));
 
-  useEffect(() => {
-    if (!focused || !groups.settling) return;
-    const timer = setInterval(() => void refresh(), 30000);
+  useVisibleEffect(useCallback(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      const time = Date.now();
+      if (time >= nextTick) setClock(time);
+      else timer = setTimeout(tick, nextTick - time);
+    }
+    tick();
+    return () => clearTimeout(timer);
+  }, [nextTick]));
+
+  useVisibleEffect(useCallback(() => {
+    const timer = groups.settling ? setInterval(() => void refresh(), 30000) : undefined;
     return () => clearInterval(timer);
-  }, [focused, groups.settling, refresh]);
+  }, [groups.settling, refresh]));
 
   const cancel = useMutation({
     mutationFn: (id: string) => cancelCommitmentApi(accessToken!, id),
@@ -78,5 +89,5 @@ export function useDashboard() {
     onError: (error) => Alert.alert('Could not cancel pact', error.message),
   });
 
-  return { user, now, wallet, runs, refresh, cancel, localId, focused, ...groups };
+  return { user, now, wallet, runs, refresh, cancel, localId, ...groups };
 }

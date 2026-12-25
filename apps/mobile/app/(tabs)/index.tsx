@@ -1,9 +1,9 @@
 import { createThemedStyles } from '@/constants/ui';
 import { RunWeek } from '@/components/RunWeek';
 import { WeatherChip } from '@/components/WeatherChip';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, RefreshControl, ScrollView, StatusBar,
+  ActivityIndicator, Alert, Image, RefreshControl, ScrollView,
   StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,8 +18,8 @@ import type { CommitmentItem } from '@/services/apiClient';
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const minStake = COMMITMENT_RULES.MINIMUM_STAKE_PAISE;
-const openWallet = () => router.push('/(tabs)/wallet');
-const planRun = () => router.push('/(tabs)/create');
+const openWallet = () => router.navigate('/(tabs)/wallet');
+const planRun = () => router.navigate('/(tabs)/create');
 const openRun = (id: string) => router.push(('/activity/' + id) as never);
 
 function summary(run: CommitmentItem) {
@@ -52,9 +52,9 @@ function statusLabel(state: string) {
 }
 
 export default function DashboardScreen() {
-  const { styles: s, colors, ui, scheme } = useStyles();
-  const { user, now, runs, wallet, refresh, cancel, next, upcoming, history, completed, localId, focused } = useDashboard();
-  const streak = runs.data && getStreak(runs.data, now);
+  const { styles: s, colors, ui } = useStyles();
+  const { user, now, runs, wallet, refresh, cancel, next, upcoming, history, completed, localId } = useDashboard();
+  const streak = useMemo(() => runs.data && getStreak(runs.data, now), [runs.data, now]);
   const [refreshing, setRefreshing] = useState(false);
   const [limit, setLimit] = useState(5);
   const hour = new Date(now).getHours();
@@ -105,7 +105,6 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView style={s.page} edges={['top', 'left', 'right']}>
-      {focused && <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />}
       <ScrollView contentContainerStyle={s.content} refreshControl={
         <RefreshControl tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface} refreshing={refreshing} onRefresh={async () => {
           setRefreshing(true);
@@ -119,7 +118,7 @@ export default function DashboardScreen() {
           </View>
           <View style={s.dateGroup}>
             <Text style={s.date}>{date.format(now)}</Text>
-            {focused && <WeatherChip />}
+            <WeatherChip />
           </View>
         </View>
         <Text accessibilityRole="header" style={s.title} numberOfLines={2}>

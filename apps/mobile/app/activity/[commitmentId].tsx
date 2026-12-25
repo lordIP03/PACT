@@ -105,6 +105,7 @@ export default function ActiveActivityScreen() {
     setStarting(true);
     try {
       await beginSession(commitmentId);
+      void queryClient.invalidateQueries({ queryKey: ['commitments'] });
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Could not start run session.',
