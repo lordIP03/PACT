@@ -2,7 +2,11 @@
   "expo": {
     "name": "PACT",
     "slug": "pact",
-    "version": "1.0.0",
+    "version": "1.0.1",
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": {
+      "url": "https://u.expo.dev/c682b956-ce39-4022-8768-0fb3e97ba39f"
+    },
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -11,6 +15,7 @@
     },
     "android": {
       "package": "app.pact.mobile",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon.png",

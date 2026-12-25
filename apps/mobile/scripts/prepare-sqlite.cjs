@@ -1,4 +1,4 @@
-// Expo SDK 50's Android downloadSQLite task skips an existing archive (overwrite=false).
+// Keep the verified SQLite source outside Gradle's disposable build directory.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -15,7 +15,15 @@ const android = require.resolve.paths('expo-sqlite')
   .map(dir => path.join(dir, 'expo-sqlite/android'))
   .find(dir => fs.existsSync(path.join(dir, 'build.gradle')));
 if (!android) throw new Error('Missing expo-sqlite Android package');
-const downloads = path.join(android, 'build/downloads');
-fs.mkdirSync(downloads, { recursive: true });
-fs.copyFileSync(source, path.join(downloads, name));
+const gradle = path.join(android, 'build.gradle');
+const original = fs.readFileSync(gradle, 'utf8');
+const relative = path.relative(android, source).split(path.sep).join('/');
+const local = "from(zipTree(project.file('" + relative + "')))";
+const updated = original
+  .replace('dependsOn(downloadSQLite)', 'dependsOn(createNativeDepsDirectories)')
+  .replace('from(zipTree(downloadSQLite.dest))', local);
+if (!updated.includes(local) || updated.includes('dependsOn(downloadSQLite)')) {
+  throw new Error('Unexpected expo-sqlite Gradle script. Review the offline source override.');
+}
+if (updated !== original) fs.writeFileSync(gradle, updated);
 console.log('Prepared verified SQLite source for Android');

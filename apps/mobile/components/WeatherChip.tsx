@@ -1,4 +1,5 @@
-import { AppState, Linking, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { AppState, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { COLORS } from '@/constants/theme';
@@ -20,7 +21,8 @@ function condition(code: number, daytime: boolean) {
 async function currentWeather(signal: AbortSignal) {
   if (AppState.currentState !== 'active') return null;
   const permission = await Location.getForegroundPermissionsAsync();
-  if (!permission.granted || signal.aborted || !(await Location.hasServicesEnabledAsync())) return null;
+  if (!permission.granted) return permission.canAskAgain ? 'permission' as const : 'settings' as const;
+  if (signal.aborted || !(await Location.hasServicesEnabledAsync())) return 'services' as const;
 
   const position = await Location.getLastKnownPositionAsync({ maxAge: refreshInterval })
     ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
@@ -39,25 +41,30 @@ async function currentWeather(signal: AbortSignal) {
   return { icon: weather[0], description: weather[1], degrees: Math.round(current.temperature_2m) };
 }
 
-export function WeatherChip() {
-  const { data, isError } = useQuery({
+export function useWeather(enabled = true) {
+  return useQuery({
+    enabled,
     queryKey: ['local-weather'],
     queryFn: ({ signal }) => currentWeather(signal),
-    staleTime: query => query.state.data ? refreshInterval : 0,
+    staleTime: query => query.state.data && typeof query.state.data === 'object' ? refreshInterval : 0,
     refetchInterval: refreshInterval,
     retry: false,
   });
-  if (!data || isError) return null;
+}
+
+export function WeatherChip() {
+  const { data } = useWeather();
+  const weather = typeof data === 'object' && data;
 
   return (
     <TouchableOpacity
-      accessibilityRole="link"
-      accessibilityLabel={`${data.description}, ${data.degrees} degrees Celsius. Weather by Open-Meteo`}
+      accessibilityRole="button"
+      accessibilityLabel={weather ? `${weather.description}, ${weather.degrees} degrees Celsius. Open weather` : 'Open weather'}
       hitSlop={8}
-      onPress={() => void Linking.openURL('https://open-meteo.com/')}
+      onPress={() => router.navigate('/(tabs)/weather' as never)}
       style={styles.chip}
     >
-      <Text style={styles.text}>{data.icon} {data.degrees}°C</Text>
+      <Text style={styles.text}>{weather ? `${weather.icon} ${weather.degrees}°C` : 'Weather'}</Text>
     </TouchableOpacity>
   );
 }
