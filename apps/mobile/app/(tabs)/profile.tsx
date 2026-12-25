@@ -1,13 +1,13 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { RunWeek } from '@/components/RunWeek';
 import { useRuns } from '@/features/dashboard/useRuns';
 import { getStreak } from '@/features/dashboard/streak';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '@/features/auth/AuthContext';
 import { router } from 'expo-router';
-import { COLORS } from '@/constants/theme';
 
 export default function ProfileScreen() {
+  const { styles, ui } = useStyles();
   const { user } = useAuth();
   const { data } = useRuns();
   const streak = data && getStreak(data, Date.now());
@@ -38,15 +38,15 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   identity: { ...ui.hero, alignItems: 'center', paddingVertical: 30, gap: 6 },
   avatar: {
-    width: 80, height: 80, borderRadius: 40, backgroundColor: COLORS.lime,
+    width: 80, height: 80, borderRadius: 40, backgroundColor: colors.lime,
     alignItems: 'center', justifyContent: 'center', marginBottom: 8,
   },
-  initial: { color: COLORS.forest, fontSize: 32, fontWeight: '800' },
-  name: { ...ui.title, color: COLORS.white, textAlign: 'center' },
-  email: { color: COLORS.ivoryMuted, textAlign: 'center' },
-  best: { marginTop: 14, color: COLORS.lime, fontWeight: '700' },
-  arrow: { fontSize: 24, fontWeight: '700', color: COLORS.green },
-});
+  initial: { color: colors.onLime, fontSize: 32, fontWeight: '800' },
+  name: { ...ui.title, color: colors.onHero, textAlign: 'center' },
+  email: { color: colors.heroMuted, textAlign: 'center' },
+  best: { marginTop: 14, color: colors.lime, fontWeight: '700' },
+  arrow: { fontSize: 24, fontWeight: '700', color: colors.accent },
+}));

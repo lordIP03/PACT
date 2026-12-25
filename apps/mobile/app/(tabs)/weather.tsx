@@ -1,12 +1,12 @@
+import { useTheme } from '@/constants/ui';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { useWeather } from '@/components/WeatherChip';
-import { COLORS } from '@/constants/theme';
-import { ui } from '@/constants/ui';
 
 export default function WeatherScreen() {
+  const { colors, ui } = useTheme();
   const focused = useIsFocused();
   const { data, isFetching, isError, refetch, dataUpdatedAt } = useWeather(focused);
   const [asking, setAsking] = useState(false);
@@ -46,13 +46,13 @@ export default function WeatherScreen() {
         <Text style={ui.eyebrow}>LOCAL CONDITIONS</Text>
         {weather ? (
           <>
-            <Text style={[ui.title, { color: COLORS.white, fontSize: 46 }]}>{weather.icon} {weather.degrees}°C</Text>
-            <Text style={[ui.heading, { color: COLORS.white }]}>{weather.description}</Text>
-            <Text style={{ color: COLORS.ivoryMuted }}>
+            <Text style={[ui.title, { color: colors.onHero, fontSize: 46 }]}>{weather.icon} {weather.degrees}°C</Text>
+            <Text style={[ui.heading, { color: colors.onHero }]}>{weather.description}</Text>
+            <Text style={{ color: colors.heroMuted }}>
               {isError ? 'Refresh failed. Last updated ' : 'Updated '}{new Date(dataUpdatedAt).toLocaleTimeString()}
             </Text>
           </>
-        ) : <Text style={[ui.heading, { color: COLORS.white }]}>{message}</Text>}
+        ) : <Text style={[ui.heading, { color: colors.onHero }]}>{message}</Text>}
       </View>
       <TouchableOpacity style={ui.button} accessibilityRole="button" disabled={busy} onPress={refresh}>
         <Text style={ui.buttonText}>{busy ? 'Checking…' : data === 'permission' ? 'Allow location'

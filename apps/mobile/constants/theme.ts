@@ -1,18 +1,58 @@
-export const COLORS = {
-  forest: '#173F35',
-  ivory: '#F1F5F3',
-  amber: '#915007',
+export const preferences = ['system', 'light', 'dark'] as const;
+export type ThemePreference = typeof preferences[number];
+export type Scheme = Exclude<ThemePreference, 'system'>;
+
+export function parsePreference(value: unknown): ThemePreference {
+  return value === 'dark' || value === 'light' ? value : 'system';
+}
+
+export function resolveScheme(preference: ThemePreference, system: Scheme | null | undefined): Scheme {
+  return preference === 'system' ? system ?? 'light' : preference;
+}
+
+const brand = {
+  hero: '#173F35',
+  onHero: '#FFFFFF',
+  heroMuted: '#CDE1D9',
   lime: '#D1F879',
-  mint: '#DCF5E9',
-  green: '#007859',
+  onLime: '#173F35',
   peach: '#FFBC86',
-  white: '#FFFFFF',
-  forestMuted: '#526963',
-  forestSubtle: 'rgba(23, 63, 53, 0.10)',
+  errorBanner: '#A23724',
+  warningBanner: '#915007',
+};
+
+const light = {
+  ...brand,
+  background: '#F1F5F3',
+  surface: '#FFFFFF',
+  text: '#173F35',
+  muted: '#526963',
+  primary: '#173F35',
+  onPrimary: '#FFFFFF',
+  accent: '#007859',
+  tint: '#DCF5E9',
   border: 'rgba(23, 63, 53, 0.16)',
-  ivoryMuted: '#CDE1D9',
   danger: '#A23724',
-} as const;
+  dangerTint: '#F9E6D6',
+};
+
+export type Palette = typeof light;
+const dark: Palette = {
+  ...brand,
+  background: '#0B1512',
+  surface: '#172722',
+  text: '#F0F8F3',
+  muted: '#ABC3BA',
+  primary: '#9CE7C4',
+  onPrimary: '#10211B',
+  accent: '#80E5BC',
+  tint: '#214638',
+  border: 'rgba(207, 239, 226, 0.21)',
+  danger: '#FFAA99',
+  dangerTint: '#4A2924',
+};
+
+export const palettes = { light, dark };
 
 export function formatRupees(paise: number): string {
   const rupees = paise / 100;

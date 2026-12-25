@@ -1,11 +1,11 @@
+import { createThemedStyles } from '@/constants/ui';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
-import { COLORS } from '@/constants/theme';
-import { ui } from '@/constants/ui';
 import type { RunStreak } from '@/features/dashboard/streak';
 import { RunCalendar } from './RunCalendar';
 
 export function RunWeek({ streak }: { streak: RunStreak }) {
+  const { styles, ui } = useStyles();
   const { runs, meters, seconds } = streak.weeklyTotals;
   const distance = (meters / 1000).toFixed(2);
   const minutes = Math.round(seconds / 60);
@@ -34,11 +34,11 @@ export function RunWeek({ streak }: { streak: RunStreak }) {
   );
 }
 
-const styles = StyleSheet.create({
-  summary: { ...ui.row, borderTopColor: COLORS.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
+  summary: { ...ui.row, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
   stat: { gap: 3 },
   value: { ...ui.value, fontSize: 19 },
-  caption: { color: COLORS.forestMuted, fontSize: 13 },
-  link: { fontSize: 14, fontWeight: '700', color: COLORS.green },
+  caption: { color: colors.muted, fontSize: 13 },
+  link: { fontSize: 14, fontWeight: '700', color: colors.accent },
   header: { ...ui.row, minHeight: 44 },
-});
+}));

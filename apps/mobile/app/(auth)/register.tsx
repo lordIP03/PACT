@@ -1,4 +1,4 @@
-import { AuthHeader, authStyles as styles } from '@/components/AuthHeader';
+import { AuthHeader, useAuthStyles } from '@/components/AuthHeader';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,7 +14,6 @@ import { z } from 'zod';
 import { router } from 'expo-router';
 import { useAuth } from '@/features/auth/AuthContext';
 import { requestTrackingPermissions } from '@/services/backgroundLocation';
-import { COLORS } from '@/constants/theme';
 
 const registerSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -25,6 +24,7 @@ const registerSchema = z.object({
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export default function RegisterScreen() {
+  const { styles, colors, scheme } = useAuthStyles();
   const { register } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -70,10 +70,11 @@ export default function RegisterScreen() {
             name="name"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                keyboardAppearance={scheme}
                 accessibilityLabel="Full name"
                 style={styles.input}
                 placeholder="Runner Name"
-                placeholderTextColor={COLORS.forestMuted}
+                placeholderTextColor={colors.muted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -91,12 +92,13 @@ export default function RegisterScreen() {
             name="email"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                keyboardAppearance={scheme}
                 accessibilityLabel="Email"
                 style={styles.input}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 placeholder="you@example.com"
-                placeholderTextColor={COLORS.forestMuted}
+                placeholderTextColor={colors.muted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -114,11 +116,12 @@ export default function RegisterScreen() {
             name="password"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                keyboardAppearance={scheme}
                 accessibilityLabel="Password"
                 style={styles.input}
                 secureTextEntry
                 placeholder="At least 8 characters"
-                placeholderTextColor={COLORS.forestMuted}
+                placeholderTextColor={colors.muted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -137,7 +140,7 @@ export default function RegisterScreen() {
           onPress={handleSubmit(onSubmit)}
         >
           {isSubmitting ? (
-            <ActivityIndicator color={COLORS.ivory} />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.primaryBtnText}>Create Account &amp; Continue</Text>
           )}

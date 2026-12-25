@@ -1,5 +1,4 @@
-import { ui } from '@/constants/ui';
-import { COLORS } from '@/constants/theme';
+import { createThemedStyles } from '@/constants/ui';
 import { useState } from 'react';
 import {
   View,
@@ -28,6 +27,7 @@ export function ReportIssueForm({
   accessToken,
   onSubmitted,
 }: ReportIssueFormProps) {
+  const { styles, colors, scheme } = useStyles();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,13 +95,14 @@ export function ReportIssueForm({
       </Text>
 
       <TextInput
+        keyboardAppearance={scheme}
         style={styles.input}
         multiline
         numberOfLines={4}
         value={reason}
         onChangeText={setReason}
         placeholder="Describe what happened (e.g. phone rebooted at 15 min, GPS froze)..."
-        placeholderTextColor={COLORS.forestMuted}
+        placeholderTextColor={colors.muted}
         accessibilityLabel="Describe the interruption"
       />
 
@@ -113,7 +114,7 @@ export function ReportIssueForm({
         onPress={() => void handleSubmit()}
       >
         {submitting ? (
-          <ActivityIndicator color={COLORS.white} />
+          <ActivityIndicator color={colors.onPrimary} />
         ) : (
           <Text style={styles.buttonText}>Send report</Text>
         )}
@@ -122,13 +123,13 @@ export function ReportIssueForm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   card: ui.card,
   title: ui.heading,
   body: ui.body,
-  input: { ...ui.input, minHeight: 140, backgroundColor: COLORS.ivory, textAlignVertical: 'top' },
+  input: { ...ui.input, minHeight: 140, backgroundColor: colors.background, textAlignVertical: 'top' },
   errorText: ui.error,
   button: ui.button,
   buttonDisabled: { opacity: 0.65 },
   buttonText: ui.buttonText,
-});
+}));

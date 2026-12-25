@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,9 +15,9 @@ import {
   checkTrackingPermissions,
   requestTrackingPermissions,
 } from '@/services/backgroundLocation';
-import { COLORS } from '@/constants/theme';
 
 export default function OnboardingScreen() {
+  const { styles, colors, ui } = useStyles();
   const { user, isLoading } = useAuth();
   const [permText, setPermText] = useState<string | null>(null);
 
@@ -34,7 +34,7 @@ export default function OnboardingScreen() {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.forest} />
+        <ActivityIndicator size="large" color={colors.text} />
       </View>
     );
   }
@@ -126,27 +126,27 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   loadingContainer: { ...ui.page, justifyContent: 'center', alignItems: 'center' },
   container: ui.page,
   content: { ...ui.content, paddingTop: 50 },
   hero: { ...ui.hero, minHeight: 192, justifyContent: 'space-between' },
   trail: { position: 'absolute', top: 0, right: 0, width: '100%', height: '100%' },
-  logo: { color: COLORS.lime, fontWeight: '900', fontSize: 18, letterSpacing: 1.6 },
-  tagline: { ...ui.title, color: COLORS.white, width: '65%', fontSize: 29 },
+  logo: { color: colors.lime, fontWeight: '900', fontSize: 18, letterSpacing: 1.6 },
+  tagline: { ...ui.title, color: colors.onHero, width: '65%', fontSize: 29 },
   targets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingVertical: 6 },
   target: { flexGrow: 1, flexBasis: 75, gap: 4 },
-  value: { ...ui.value, color: COLORS.green, fontSize: 21 },
-  caption: { fontSize: 12, color: COLORS.forestMuted },
+  value: { ...ui.value, color: colors.accent, fontSize: 21 },
+  caption: { fontSize: 12, color: colors.muted },
   permissionBox: ui.card,
   permissionTitle: ui.heading,
   permissionBody: ui.body,
   permissionStatus: { ...ui.body, fontWeight: '700' },
-  secondaryBtn: { ...ui.button, backgroundColor: COLORS.mint },
-  secondaryBtnText: { ...ui.buttonText, color: COLORS.forest },
+  secondaryBtn: { ...ui.button, backgroundColor: colors.tint },
+  secondaryBtnText: { ...ui.buttonText, color: colors.text },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   primaryBtn: { ...ui.button, flexGrow: 2 },
   primaryBtnText: ui.buttonText,
-  outlineBtn: { ...ui.button, flexGrow: 1, backgroundColor: COLORS.white },
-  outlineBtnText: { ...ui.buttonText, color: COLORS.forest },
-});
+  outlineBtn: { ...ui.button, flexGrow: 1, backgroundColor: colors.surface },
+  outlineBtnText: { ...ui.buttonText, color: colors.text },
+}));

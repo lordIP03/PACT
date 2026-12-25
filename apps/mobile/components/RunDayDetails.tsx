@@ -1,8 +1,8 @@
+import { createThemedStyles } from '@/constants/ui';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { COLORS, formatDurationClock, formatRupees } from '@/constants/theme';
-import { ui } from '@/constants/ui';
+import { formatDurationClock, formatRupees } from '@/constants/theme';
 import type { CalendarDay, DayActivity } from '@/features/dashboard/streak';
 
 const dateLabel = new Intl.DateTimeFormat(undefined, {
@@ -18,6 +18,7 @@ const labels: Record<string, string> = {
 };
 
 function ActivityRow({ entry, onClose }: { entry: DayActivity; onClose: () => void }) {
+  const { styles: s, ui } = useStyles();
   const { run, status, time, outcome } = entry;
   const session = run.activitySession;
   const won = outcome === 'won';
@@ -54,6 +55,7 @@ function ActivityRow({ entry, onClose }: { entry: DayActivity; onClose: () => vo
 }
 
 export function RunDayDetails({ day, onClose }: { day: CalendarDay; onClose: () => void }) {
+  const { styles: s, ui } = useStyles();
   const insets = useSafeAreaInsets();
   const entries = [...day.entries].sort((a, b) => a.time - b.time);
   const streakLabel = day.future ? 'Upcoming' : day.streak + '-day streak';
@@ -92,24 +94,24 @@ export function RunDayDetails({ day, onClose }: { day: CalendarDay; onClose: () 
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(9,31,26,0.48)' },
-  sheet: { width: '100%', maxWidth: 560, maxHeight: '85%', alignSelf: 'center', backgroundColor: COLORS.white,
+  sheet: { width: '100%', maxWidth: 560, maxHeight: '85%', alignSelf: 'center', backgroundColor: colors.surface,
     borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12 },
   heading: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
   date: { ...ui.heading, flex: 1 },
   close: { minHeight: 44, justifyContent: 'center' },
   content: { padding: 20, paddingTop: 10, gap: 12 },
   banner: { ...ui.hero, padding: 16, borderRadius: 18, gap: 4 },
-  streak: { ...ui.value, color: COLORS.lime },
-  hint: { ...ui.body, color: COLORS.white },
-  count: { fontSize: 15, fontWeight: '700', color: COLORS.forest },
-  activity: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, paddingTop: 14, gap: 6 },
+  streak: { ...ui.value, color: colors.lime },
+  hint: { ...ui.body, color: colors.onHero },
+  count: { fontSize: 15, fontWeight: '700', color: colors.text },
+  activity: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 14, gap: 6 },
   outcome: { ...ui.heading, fontSize: 17 },
-  won: { color: COLORS.green },
-  lost: { color: COLORS.danger },
-  amount: { fontSize: 15, fontWeight: '700', color: COLORS.forest },
-  time: { ...ui.body, color: COLORS.forest },
+  won: { color: colors.accent },
+  lost: { color: colors.danger },
+  amount: { fontSize: 15, fontWeight: '700', color: colors.text },
+  time: { ...ui.body, color: colors.text },
   link: { minHeight: 44, justifyContent: 'center' },
-  linkText: { fontSize: 15, fontWeight: '700', color: COLORS.green },
-});
+  linkText: { fontSize: 15, fontWeight: '700', color: colors.accent },
+}));

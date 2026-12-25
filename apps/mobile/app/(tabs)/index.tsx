@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { RunWeek } from '@/components/RunWeek';
 import { WeatherChip } from '@/components/WeatherChip';
 import { useState } from 'react';
@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { COMMITMENT_RULES } from '@pact/shared';
-import { COLORS, formatDateTime, formatRupees } from '@/constants/theme';
+import { formatDateTime, formatRupees } from '@/constants/theme';
 import { canCancel, runState } from '@/features/dashboard/runs';
 import { useDashboard } from '@/features/dashboard/useDashboard';
 import { getStreak } from '@/features/dashboard/streak';
@@ -52,6 +52,7 @@ function statusLabel(state: string) {
 }
 
 export default function DashboardScreen() {
+  const { styles: s, colors, ui, scheme } = useStyles();
   const { user, now, runs, wallet, refresh, cancel, next, upcoming, history, completed, localId, focused } = useDashboard();
   const streak = runs.data && getStreak(runs.data, now);
   const [refreshing, setRefreshing] = useState(false);
@@ -104,9 +105,9 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView style={s.page} edges={['top', 'left', 'right']}>
-      {focused && <StatusBar barStyle="dark-content" backgroundColor={COLORS.ivory} />}
+      {focused && <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />}
       <ScrollView contentContainerStyle={s.content} refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={async () => {
+        <RefreshControl tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface} refreshing={refreshing} onRefresh={async () => {
           setRefreshing(true);
           try { await refresh(); } finally { setRefreshing(false); }
         }} />
@@ -129,7 +130,7 @@ export default function DashboardScreen() {
           <TouchableOpacity accessibilityRole="button" style={s.button} onPress={() => openRun(localId)}>
             <Text style={s.buttonText}>Return to GPS tracking</Text>
           </TouchableOpacity>}
-        {loading ? <ActivityIndicator style={s.loader} color={COLORS.forest} /> :
+        {loading ? <ActivityIndicator style={s.loader} color={colors.text} /> :
           unavailable ? <TouchableOpacity accessibilityRole="button" style={s.panel} onPress={refresh}>
             <Text style={s.rowTitle}>Couldn’t load your runs. Tap to retry.</Text>
           </TouchableOpacity> :
@@ -150,7 +151,7 @@ export default function DashboardScreen() {
             <TouchableOpacity accessibilityRole="button" style={s.button} disabled={cancel.isPending}
               onPress={next ? () => openItem(next) : lowBalance ? openWallet : planRun}>
               <Text style={s.buttonText}>{cancel.isPending ? 'Cancelling…' : action}</Text>
-              <Text style={s.arrow}>→</Text>
+              <Text style={[s.arrow, { color: colors.onLime }]}>→</Text>
             </TouchableOpacity>
           </View>}
         {(wallet.isError || (runs.isError && runs.data)) &&
@@ -201,16 +202,16 @@ export default function DashboardScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   page: ui.page,
   content: { ...ui.content, paddingTop: 12 },
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   logo: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  handshake: { width: 44, height: 24 },
-  wordmark: { color: COLORS.forest, fontWeight: '900', fontSize: 19, letterSpacing: 1.4 },
+  handshake: { width: 44, height: 24, tintColor: colors.text },
+  wordmark: { color: colors.text, fontWeight: '900', fontSize: 19, letterSpacing: 1.4 },
   dateGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginLeft: 'auto' },
-  date: { color: COLORS.forestMuted, fontSize: 13, fontWeight: '600' },
+  date: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   title: ui.title,
   loader: { minHeight: 200 },
   hero: { ...ui.hero, gap: 4 },
@@ -219,24 +220,24 @@ const s = StyleSheet.create({
   eyebrow: ui.eyebrow,
   headline: { color: '#FFFDF6', fontSize: 32, fontWeight: '800', letterSpacing: -1, marginVertical: 2 },
   meta: { color: '#FFFDF6', fontWeight: '600', fontSize: 14 },
-  hint: { color: COLORS.ivoryMuted, fontSize: 14, marginTop: 6, marginBottom: 10, maxWidth: '72%' },
-  button: { backgroundColor: COLORS.lime, borderRadius: 28, paddingHorizontal: 16, paddingVertical: 10,
+  hint: { color: colors.heroMuted, fontSize: 14, marginTop: 6, marginBottom: 10, maxWidth: '72%' },
+  button: { backgroundColor: colors.lime, borderRadius: 28, paddingHorizontal: 16, paddingVertical: 10,
     minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  buttonText: { color: COLORS.forest, fontSize: 16, fontWeight: '800', flexShrink: 1 },
-  arrow: { color: COLORS.forest, fontSize: 21, fontWeight: '700' },
+  buttonText: { color: colors.onLime, fontSize: 16, fontWeight: '800', flexShrink: 1 },
+  arrow: { color: colors.text, fontSize: 21, fontWeight: '700' },
   panel: ui.card,
   balances: { flexDirection: 'row', gap: 8 },
-  locked: { borderLeftWidth: 1, borderLeftColor: COLORS.border, paddingLeft: 14 },
+  locked: { borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: 14 },
   amount: ui.value,
-  small: { color: COLORS.forestMuted, fontSize: 12, fontWeight: '500' },
+  small: { color: colors.muted, fontSize: 12, fontWeight: '500' },
   section: ui.heading,
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 8,
-    borderBottomColor: COLORS.border, borderBottomWidth: StyleSheet.hairlineWidth },
-  rowTitle: { fontSize: 15, fontWeight: '700', color: COLORS.forest, marginBottom: 3 },
+    borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 3 },
   badge: { fontSize: 12, fontWeight: '700', borderRadius: 12, overflow: 'hidden', maxWidth: '45%',
-    backgroundColor: COLORS.mint, color: COLORS.forest, paddingHorizontal: 10, paddingVertical: 5 },
-  failed: { backgroundColor: '#F9E6D6', color: COLORS.danger },
-  warning: { color: COLORS.danger, paddingVertical: 8 },
-  empty: { color: COLORS.forestMuted, marginTop: 12 },
+    backgroundColor: colors.tint, color: colors.text, paddingHorizontal: 10, paddingVertical: 5 },
+  failed: { backgroundColor: colors.dangerTint, color: colors.danger },
+  warning: { color: colors.danger, paddingVertical: 8 },
+  empty: { color: colors.muted, marginTop: 12 },
   more: { alignItems: 'center', padding: 16 },
-});
+}));

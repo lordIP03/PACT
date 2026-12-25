@@ -1,13 +1,16 @@
-import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { createThemedStyles, useTheme } from '@/constants/ui';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@/features/auth/AuthContext';
-import { COLORS } from '@/constants/theme';
-import { ui } from '@/constants/ui';
+import { preferences } from '@/constants/theme';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
 
+const labels = { system: 'System default', light: 'Light', dark: 'Dark' };
+
 function AppUpdates() {
+  const { ui } = useTheme();
   const { isChecking, isDownloading, isUpdatePending } = Updates.useUpdates();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,6 +50,7 @@ function AppUpdates() {
 }
 
 export default function SettingsScreen() {
+  const { styles, ui, colors, preference, setPreference } = useStyles();
   const { user, isLoading, signOut } = useAuth();
   if (isLoading) return null;
   if (!user) return <Redirect href="/" />;
@@ -63,12 +67,25 @@ export default function SettingsScreen() {
   return (
     <ScrollView style={ui.page} contentContainerStyle={ui.content}>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <View style={[ui.card, ui.row]}>
-        <View>
-          <Text style={ui.heading}>Dark mode</Text>
-          <Text style={ui.body}>Coming soon</Text>
+      <View style={ui.card}>
+        <Text accessibilityRole="header" style={ui.heading}>Appearance</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+          {preferences.map(value => {
+            const selected = preference === value;
+            return (
+              <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                style={[styles.option, selected && styles.selected]} onPress={() => setPreference(value)}>
+                <View style={styles.description}>
+                  <Text style={styles.optionLabel}>{labels[value]}</Text>
+                  {value === 'system' && <Text style={ui.body}>Follow your device’s appearance</Text>}
+                </View>
+                <View style={[styles.radio, selected && { borderColor: colors.accent }]}>
+                  {selected && <View style={styles.dot} />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-        <Switch accessibilityLabel="Dark mode, coming soon" disabled value={false} />
       </View>
       <AppUpdates />
       <TouchableOpacity accessibilityRole="button" style={styles.signOut} onPress={confirmSignOut}>
@@ -78,7 +95,14 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  signOut: { ...ui.button, backgroundColor: COLORS.white },
-  label: { ...ui.buttonText, color: COLORS.danger },
-});
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 52, borderRadius: 16 },
+  selected: { backgroundColor: colors.tint },
+  description: { flex: 1, gap: 3 },
+  optionLabel: { fontSize: 16, fontWeight: '600', color: colors.text },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.muted,
+    alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent },
+  signOut: { ...ui.button, backgroundColor: colors.surface },
+  label: { ...ui.buttonText, color: colors.danger },
+}));

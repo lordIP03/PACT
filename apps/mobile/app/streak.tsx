@@ -1,14 +1,14 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, AppState, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Redirect, Stack, useFocusEffect } from 'expo-router';
-import { COLORS } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getStreak, streakMessage } from '@/features/dashboard/streak';
 import { useRuns } from '@/features/dashboard/useRuns';
 import { RunCalendar } from '@/components/RunCalendar';
 
 export default function StreakScreen() {
+  const { styles: s, colors, ui } = useStyles();
   const { user, isLoading } = useAuth();
   const { data, refetch, isError } = useRuns();
   const [refreshing, setRefreshing] = useState(false);
@@ -40,7 +40,7 @@ export default function StreakScreen() {
   const { current, best } = streak;
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => {
+      refreshControl={<RefreshControl tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface} refreshing={refreshing} onRefresh={async () => {
         setRefreshing(true);
         try { await refetch(); } finally { setNow(Date.now()); setRefreshing(false); }
       }} />}>
@@ -48,7 +48,7 @@ export default function StreakScreen() {
       {isError && <TouchableOpacity accessibilityRole="button" onPress={() => void refetch()}>
         <Text style={s.error}>Couldn’t refresh your runs. Tap to retry.</Text>
       </TouchableOpacity>}
-      {!data && !isError && <ActivityIndicator color={COLORS.forest} />}
+      {!data && !isError && <ActivityIndicator color={colors.text} />}
       {data && <>
         <View style={s.hero}>
           <View style={s.stats}>
@@ -74,17 +74,17 @@ export default function StreakScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   page: ui.page,
   content: ui.content,
   hero: ui.hero,
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   stat: { flexBasis: 100, flexGrow: 1, alignItems: 'center' },
-  number: { ...ui.value, color: COLORS.white, fontSize: 54 },
-  unit: { color: COLORS.ivoryMuted, fontSize: 15 },
-  best: { ...ui.eyebrow, color: COLORS.peach },
-  message: { ...ui.body, marginTop: 10, textAlign: 'center', color: COLORS.white },
+  number: { ...ui.value, color: colors.onHero, fontSize: 54 },
+  unit: { color: colors.heroMuted, fontSize: 15 },
+  best: { ...ui.eyebrow, color: colors.peach },
+  message: { ...ui.body, marginTop: 10, textAlign: 'center', color: colors.onHero },
   card: { ...ui.card, gap: 9, padding: 14 },
   body: ui.body,
-  error: { padding: 12, color: COLORS.danger },
-});
+  error: { padding: 12, color: colors.danger },
+}));

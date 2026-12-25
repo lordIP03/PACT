@@ -1,7 +1,6 @@
+import { createThemedStyles } from '@/constants/ui';
 import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS } from '@/constants/theme';
-import { ui } from '@/constants/ui';
 import type { CalendarDay, RunStreak } from '@/features/dashboard/streak';
 import { RunDayDetails } from './RunDayDetails';
 
@@ -9,12 +8,13 @@ const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'nu
 const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const markers = [
-  { key: 'done', label: 'Won', color: COLORS.green },
-  { key: 'forfeited', label: 'Forfeited', color: COLORS.danger },
-  { key: 'other', label: 'Other activity', color: COLORS.forestMuted },
+  { key: 'done', label: 'Won', color: 'accent' },
+  { key: 'forfeited', label: 'Forfeited', color: 'danger' },
+  { key: 'other', label: 'Other activity', color: 'muted' },
 ] as const;
 
 function DayButton({ day, onSelect }: { day: CalendarDay; onSelect: (day: number) => void }) {
+  const { styles: s, colors } = useStyles();
   const outcomes = markers.filter(marker => day[marker.key]);
   const label = [
     dayLabel.format(day.date), day.today && 'Today',
@@ -28,13 +28,14 @@ function DayButton({ day, onSelect }: { day: CalendarDay; onSelect: (day: number
         <Text maxFontSizeMultiplier={1.25} style={[s.number, day.future && s.future]}>{day.date.getUTCDate()}</Text>
       </View>
       <View style={s.dots}>
-        {outcomes.map(marker => <View key={marker.key} style={[s.dot, { backgroundColor: marker.color }]} />)}
+        {outcomes.map(marker => <View key={marker.key} style={[s.dot, { backgroundColor: colors[marker.color] }]} />)}
       </View>
     </TouchableOpacity>
   );
 }
 
 export function RunCalendar({ streak, weekly = false }: { streak: RunStreak; weekly?: boolean }) {
+  const { styles: s, colors, ui } = useStyles();
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const month = weekly ? null : streak.getMonth(offset);
@@ -71,7 +72,7 @@ export function RunCalendar({ streak, weekly = false }: { streak: RunStreak; wee
       </View>)}
       {month && <View style={s.legend}>
         {markers.map(marker => <View key={marker.key} style={s.key}>
-          <View style={[s.dot, { backgroundColor: marker.color }]} />
+          <View style={[s.dot, { backgroundColor: colors[marker.color] }]} />
           <Text style={s.caption}>{marker.label}</Text>
         </View>)}
       </View>}
@@ -80,25 +81,25 @@ export function RunCalendar({ streak, weekly = false }: { streak: RunStreak; wee
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => StyleSheet.create({
   calendar: { gap: 5 },
   row: { flexDirection: 'row', alignItems: 'center' },
   todayButton: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
-  jump: { fontSize: 14, color: COLORS.green, fontWeight: '700' },
-  month: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '700', color: COLORS.forest },
+  jump: { fontSize: 14, color: colors.accent, fontWeight: '700' },
+  month: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '700', color: colors.text },
   arrow: { height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
-  chevron: { color: COLORS.forest, fontSize: 28 },
-  weekday: { flex: 1, textAlign: 'center', color: COLORS.forestMuted, fontSize: 12, fontWeight: '700' },
+  chevron: { color: colors.text, fontSize: 28 },
+  weekday: { flex: 1, textAlign: 'center', color: colors.muted, fontSize: 12, fontWeight: '700' },
   cell: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, gap: 3 },
   date: { width: '95%', maxWidth: 34, aspectRatio: 1, borderRadius: 20,
     alignItems: 'center', justifyContent: 'center' },
-  won: { backgroundColor: COLORS.mint },
-  today: { borderWidth: 2, borderColor: COLORS.green },
-  number: { fontSize: 14, fontWeight: '700', color: COLORS.forest, fontVariant: ['tabular-nums'] },
-  future: { color: COLORS.forestMuted, fontWeight: '400' },
+  won: { backgroundColor: colors.tint },
+  today: { borderWidth: 2, borderColor: colors.accent },
+  number: { fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  future: { color: colors.muted, fontWeight: '400' },
   dots: { flexDirection: 'row', gap: 3, height: 6 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center', marginTop: 10 },
   key: { flexDirection: 'row', gap: 5, alignItems: 'center' },
-  caption: { color: COLORS.forestMuted, fontSize: 12 },
-});
+  caption: { color: colors.muted, fontSize: 12 },
+}));

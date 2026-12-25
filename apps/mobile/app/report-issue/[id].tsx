@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { useTheme } from '@/constants/ui';
 import { ScrollView } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { ReportIssueForm } from '@/components/ReportIssueForm';
 import { useAuth } from '@/features/auth/AuthContext';
 
 export default function ReportIssueScreen() {
+  const { ui } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();

@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -26,7 +26,7 @@ import {
 } from '@pact/shared';
 import { useAuth } from '@/features/auth/AuthContext';
 import { createCommitmentApi, demoTopupApi, getWalletApi } from '@/services/apiClient';
-import { COLORS, formatDateTime, formatRupees } from '@/constants/theme';
+import { formatDateTime, formatRupees } from '@/constants/theme';
 
 const createSchema = z.object({
   startOffsetMinutes: z.coerce.number().int().min(1).max(60 * 24 * 14),
@@ -43,6 +43,7 @@ const createSchema = z.object({
 type CreateFormValues = z.infer<typeof createSchema>;
 
 export default function CreateCommitmentScreen() {
+  const { styles, colors, ui, scheme } = useStyles();
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
   const timezone = useMemo(
@@ -202,7 +203,7 @@ export default function CreateCommitmentScreen() {
           </View>
           <TouchableOpacity accessibilityRole="button" style={styles.addMoney} disabled={!accessToken}
             onPress={() => { setTopupNotice(''); setStep('amount'); }}>
-            <Text style={styles.chipText}>Add money</Text>
+            <Text style={[styles.chipText, { color: colors.onLime }]}>Add money</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -223,7 +224,7 @@ export default function CreateCommitmentScreen() {
             </View>
           ) : (
             <View style={styles.field}>
-              <TextInput accessibilityLabel="Wallet top-up amount in rupees" keyboardType="number-pad"
+              <TextInput keyboardAppearance={scheme} placeholderTextColor={colors.muted} accessibilityLabel="Wallet top-up amount in rupees" keyboardType="number-pad"
                 placeholder="1 to 10,000" style={styles.input} value={topupAmount}
                 onChangeText={(value) => { setTopupAmount(value); setTopupNotice(''); }} />
               <Text style={styles.unit}>₹</Text>
@@ -251,7 +252,7 @@ export default function CreateCommitmentScreen() {
           name="startOffsetMinutes"
           render={({ field: { onChange, onBlur, ref, value } }) => (
             <View style={styles.field}>
-              <TextInput
+              <TextInput keyboardAppearance={scheme} placeholderTextColor={colors.muted}
                 ref={ref}
                 onBlur={onBlur}
                 accessibilityLabel="Start time in minutes from now"
@@ -306,7 +307,7 @@ export default function CreateCommitmentScreen() {
           name="plannedDurationMinutes"
           render={({ field: { onChange, onBlur, ref, value } }) => (
             <View style={styles.field}>
-              <TextInput
+              <TextInput keyboardAppearance={scheme} placeholderTextColor={colors.muted}
                 ref={ref}
                 onBlur={onBlur}
                 accessibilityLabel="Run duration in minutes"
@@ -359,7 +360,7 @@ export default function CreateCommitmentScreen() {
           name="stakeRupees"
           render={({ field: { onChange, onBlur, ref, value } }) => (
             <View style={styles.field}>
-              <TextInput
+              <TextInput keyboardAppearance={scheme} placeholderTextColor={colors.muted}
                 ref={ref}
                 onBlur={onBlur}
                 accessibilityLabel="Simulated stake in rupees"
@@ -434,8 +435,8 @@ export default function CreateCommitmentScreen() {
             <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <Switch
                 value={value}
-                trackColor={{ false: '#CBD5E1', true: COLORS.forest }}
-                thumbColor={value ? COLORS.lime : '#F4F4F5'}
+                trackColor={{ false: colors.muted, true: colors.hero }}
+                thumbColor={value ? colors.lime : '#F4F4F5'}
               />
             </View>
             <Text style={styles.acceptText}>
@@ -459,7 +460,7 @@ export default function CreateCommitmentScreen() {
         onPress={handleSubmit(onSubmit)}
       >
         {mutation.isPending ? (
-          <ActivityIndicator color={COLORS.ivory} />
+          <ActivityIndicator color={colors.onPrimary} />
         ) : (
           <Text style={styles.primaryBtnText}>
             Lock ₹{Number(stakeRupees) || 0} simulated stake
@@ -470,42 +471,42 @@ export default function CreateCommitmentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   container: ui.page,
   content: ui.content,
   modalContent: { ...ui.content, paddingTop: 38, gap: 20 },
-  payment: { ...ui.value, fontSize: 42, color: COLORS.white },
+  payment: { ...ui.value, fontSize: 42, color: colors.onHero },
   back: { alignSelf: 'center', padding: 16 },
   topInfo: { ...ui.hero, gap: 6 },
   track: { position: 'absolute', right: -110, top: -48, width: 165, height: 200, transform: [{ rotate: '28deg' }] },
   lane: { position: 'absolute', borderRadius: 85, borderWidth: 3, borderColor: '#365C51' },
-  topLabel: { ...ui.value, color: COLORS.white },
-  topSub: { color: COLORS.ivoryMuted, fontSize: 14 },
+  topLabel: { ...ui.value, color: colors.onHero },
+  topSub: { color: colors.heroMuted, fontSize: 14 },
   walletRow: { ...ui.row, paddingTop: 14, marginTop: 10, borderTopWidth: 1, borderColor: '#476C61' },
-  balance: { color: COLORS.white, fontSize: 19, fontWeight: '700' },
-  addMoney: { ...ui.button, minHeight: 46, backgroundColor: COLORS.lime },
+  balance: { color: colors.onHero, fontSize: 19, fontWeight: '700' },
+  addMoney: { ...ui.button, minHeight: 46, backgroundColor: colors.lime },
   section: { ...ui.card, padding: 16 },
   label: ui.heading,
   field: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.ivory,
-    borderRadius: 16, paddingRight: 14, borderWidth: 1, borderColor: COLORS.border,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background,
+    borderRadius: 16, paddingRight: 14, borderWidth: 1, borderColor: colors.border,
   },
   unit: { ...ui.body, flexShrink: 1 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     paddingHorizontal: 10, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center',
-    borderRadius: 24, backgroundColor: COLORS.ivory,
+    borderRadius: 24, backgroundColor: colors.background,
   },
   durationChip: { paddingHorizontal: 6 },
-  chipActive: { backgroundColor: COLORS.forest },
-  chipText: { fontSize: 14, fontWeight: '700', color: COLORS.forest },
-  chipTextActive: { color: COLORS.lime },
+  chipActive: { backgroundColor: colors.hero },
+  chipText: { fontSize: 14, fontWeight: '700', color: colors.text },
+  chipTextActive: { color: colors.lime },
   input: { ...ui.input, flex: 1, minWidth: 72, fontWeight: '700', fontSize: 20, backgroundColor: 'transparent' },
-  term: { ...ui.row, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: COLORS.border, paddingBottom: 12 },
-  termValue: { fontSize: 14, color: COLORS.forest, fontWeight: '700' },
+  term: { ...ui.row, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingBottom: 12 },
+  termValue: { fontSize: 14, color: colors.text, fontWeight: '700' },
   acceptRow: { ...ui.card, flexDirection: 'row', alignItems: 'center' },
-  acceptText: { ...ui.body, flex: 1, color: COLORS.forest },
+  acceptText: { ...ui.body, flex: 1, color: colors.text },
   errorText: ui.error,
   primaryBtn: ui.button,
   primaryBtnText: ui.buttonText,
-});
+}));

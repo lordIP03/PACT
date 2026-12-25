@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { ProgressTrack } from '@/components/ProgressTrack';
 import {
   ActivityIndicator,
@@ -13,13 +13,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getActivityApi } from '@/services/apiClient';
 import {
-  COLORS,
+  type Palette,
   formatDateTime,
   formatDurationClock,
   formatRupees,
 } from '@/constants/theme';
 
-function getOutcomeCopy(status: string, stakePaise: number) {
+function getOutcomeCopy(status: string, stakePaise: number, colors: Palette) {
   const stake = formatRupees(stakePaise);
   switch (status) {
     case 'successful':
@@ -27,37 +27,38 @@ function getOutcomeCopy(status: string, stakePaise: number) {
       return {
         title: 'Pact complete',
         subtitle: `${stake} simulated stake returned to your available balance.`,
-        accent: COLORS.forest,
+        accent: colors.hero,
       };
     case 'failed':
     case 'rejected':
       return {
         title: 'Pact missed',
         subtitle: `${stake} simulated stake forfeited and allocated to charity.`,
-        accent: COLORS.danger,
+        accent: colors.errorBanner,
       };
     case 'interrupted':
       return {
         title: 'Run interrupted',
         subtitle: `${stake} is held safely. Report the technical issue within 24 hours for review.`,
-        accent: COLORS.amber,
+        accent: colors.warningBanner,
       };
     case 'under_review':
       return {
         title: 'Under review',
         subtitle: `${stake} remains locked while PACT reviews your technical report.`,
-        accent: COLORS.amber,
+        accent: colors.warningBanner,
       };
     default:
       return {
         title: `Status: ${status}`,
         subtitle: `Stake: ${stake}`,
-        accent: COLORS.forest,
+        accent: colors.hero,
       };
   }
 }
 
 export default function ActivityResultScreen() {
+  const { styles, colors } = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accessToken } = useAuth();
 
@@ -71,7 +72,7 @@ export default function ActivityResultScreen() {
     return (
       <View style={styles.center}>
         <Stack.Screen options={{ title: 'Run summary' }} />
-        <ActivityIndicator size="large" color={COLORS.forest} />
+        <ActivityIndicator size="large" color={colors.text} />
       </View>
     );
   }
@@ -89,6 +90,7 @@ export default function ActivityResultScreen() {
   const copy = getOutcomeCopy(
     activitySession.status,
     commitment.stakeAmountPaise,
+    colors,
   );
   const canReportIssue =
     !activitySession.technicalReport &&
@@ -121,8 +123,8 @@ export default function ActivityResultScreen() {
         <ProgressTrack
           value={activitySession.elapsedDurationSeconds ?? 0}
           target={commitment.minimumDurationSeconds}
-          color={COLORS.green}
-          background={COLORS.ivory}
+          color={colors.accent}
+          background={colors.background}
         />
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Distance</Text>
@@ -136,8 +138,8 @@ export default function ActivityResultScreen() {
         <ProgressTrack
           value={activitySession.distanceMeters ?? 0}
           target={commitment.minimumDistanceMeters}
-          color={COLORS.green}
-          background={COLORS.ivory}
+          color={colors.accent}
+          background={colors.background}
         />
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Average speed</Text>
@@ -202,23 +204,23 @@ export default function ActivityResultScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   center: { ...ui.page, justifyContent: 'center', alignItems: 'center', padding: 24 },
   container: ui.page,
   content: ui.content,
   banner: { ...ui.hero, paddingVertical: 26 },
-  bannerStatus: { ...ui.eyebrow, color: COLORS.white },
-  bannerTitle: { ...ui.title, color: COLORS.white },
-  bannerSub: { ...ui.body, color: COLORS.white },
+  bannerStatus: { ...ui.eyebrow, color: colors.onHero },
+  bannerTitle: { ...ui.title, color: colors.onHero },
+  bannerSub: { ...ui.body, color: colors.onHero },
   card: ui.card,
   cardHeading: ui.heading,
   row: { ...ui.row, gap: 4, marginTop: 4 },
   rowLabel: ui.body,
-  rowVal: { fontSize: 15, fontWeight: '700', color: COLORS.forest, fontVariant: ['tabular-nums'] },
-  reportReason: { ...ui.body, backgroundColor: COLORS.ivory, padding: 14, borderRadius: 14 },
-  amberBtn: { ...ui.button, backgroundColor: COLORS.mint },
-  amberBtnText: { ...ui.buttonText, color: COLORS.forest },
+  rowVal: { fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  reportReason: { ...ui.body, backgroundColor: colors.background, padding: 14, borderRadius: 14 },
+  amberBtn: { ...ui.button, backgroundColor: colors.tint },
+  amberBtnText: { ...ui.buttonText, color: colors.text },
   primaryBtn: ui.button,
   primaryBtnText: ui.buttonText,
   errorText: ui.error,
-});
+}));

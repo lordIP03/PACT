@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { ProgressTrack } from '@/components/ProgressTrack';
 import { useState } from 'react';
 import {
@@ -18,9 +18,10 @@ import {
   getWalletApi,
   getWalletTransactionsApi,
 } from '@/services/apiClient';
-import { COLORS, formatDateTime, formatRupees } from '@/constants/theme';
+import { formatDateTime, formatRupees } from '@/constants/theme';
 
 export default function WalletScreen() {
+  const { styles, colors, ui } = useStyles();
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export default function WalletScreen() {
       style={styles.container}
       contentContainerStyle={styles.content}
       refreshControl={
-        <RefreshControl
+        <RefreshControl tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface}
           refreshing={refreshing}
           onRefresh={() => {
             void walletQuery.refetch();
@@ -87,7 +88,7 @@ export default function WalletScreen() {
         {w && (
           <ProgressTrack value={w.availableBalancePaise}
             target={w.availableBalancePaise + w.lockedBalancePaise}
-            color={COLORS.lime} background={w.lockedBalancePaise ? COLORS.peach : '#40645A'} />
+            color={colors.lime} background={w.lockedBalancePaise ? colors.peach : '#40645A'} />
         )}
         <View style={ui.row}>
           <Text style={styles.metricLabel}>Locked in pacts</Text>
@@ -115,7 +116,7 @@ export default function WalletScreen() {
           ))}
         </View>
         {topupMutation.isPending ? (
-          <ActivityIndicator color={COLORS.forest} />
+          <ActivityIndicator color={colors.text} />
         ) : null}
         {notice ? <Text style={styles.noticeText}>{notice}</Text> : null}
       </View>
@@ -171,16 +172,16 @@ export default function WalletScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   container: ui.page,
   content: ui.content,
   summaryCard: ui.hero,
-  bigBalance: { ...ui.value, fontSize: 46, color: COLORS.white, letterSpacing: -1.6 },
-  subBalance: { color: COLORS.ivoryMuted, fontSize: 14, marginBottom: 10 },
-  locked: { color: COLORS.peach, fontSize: 17, fontWeight: '700' },
+  bigBalance: { ...ui.value, fontSize: 46, color: colors.onHero, letterSpacing: -1.6 },
+  subBalance: { color: colors.heroMuted, fontSize: 14, marginBottom: 10 },
+  locked: { color: colors.peach, fontSize: 17, fontWeight: '700' },
   totals: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   metricBox: { flexBasis: 76, flexGrow: 1, gap: 4 },
-  metricLabel: { color: COLORS.ivoryMuted, fontSize: 14 },
+  metricLabel: { color: colors.heroMuted, fontSize: 14 },
   metricVal: { ...ui.value, fontSize: 19 },
   demoCard: { ...ui.card, gap: 8 },
   demoTitle: ui.heading,
@@ -193,12 +194,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 24,
-    backgroundColor: COLORS.mint,
+    backgroundColor: colors.tint,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  demoBtnText: { color: COLORS.forest, fontWeight: '800', fontSize: 14 },
-  noticeText: { fontSize: 12, fontWeight: '600', color: COLORS.forest },
+  demoBtnText: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  noticeText: { fontSize: 12, fontWeight: '600', color: colors.text },
   section: ui.card,
   sectionTitle: ui.heading,
   emptyCard: { paddingVertical: 12 },
@@ -206,7 +207,7 @@ const styles = StyleSheet.create({
   txRow: {
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -214,10 +215,10 @@ const styles = StyleSheet.create({
   txType: {
     fontSize: 13,
     fontWeight: '800',
-    color: COLORS.forest,
+    color: colors.text,
     textTransform: 'capitalize',
   },
-  txDesc: { fontSize: 12, color: COLORS.forestMuted },
-  txDate: { fontSize: 12, color: COLORS.forestMuted, marginTop: 4 },
-  txAmount: { maxWidth: '42%', textAlign: 'right', fontSize: 15, fontWeight: '900', color: COLORS.forest },
-});
+  txDesc: { fontSize: 12, color: colors.muted },
+  txDate: { fontSize: 12, color: colors.muted, marginTop: 4 },
+  txAmount: { maxWidth: '42%', textAlign: 'right', fontSize: 15, fontWeight: '900', color: colors.text },
+}));

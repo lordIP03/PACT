@@ -1,8 +1,8 @@
+import { createThemedStyles } from '@/constants/ui';
 import { AppState, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
-import { COLORS } from '@/constants/theme';
 
 const refreshInterval = 15 * 60 * 1000;
 
@@ -53,6 +53,7 @@ export function useWeather(enabled = true) {
 }
 
 export function WeatherChip() {
+  const { styles } = useStyles();
   const { data } = useWeather();
   const weather = typeof data === 'object' && data;
 
@@ -69,7 +70,7 @@ export function WeatherChip() {
   );
 }
 
-const styles = StyleSheet.create({
-  chip: { backgroundColor: COLORS.white, borderRadius: 18, paddingVertical: 5, paddingHorizontal: 9 },
-  text: { color: COLORS.forest, fontSize: 13, fontWeight: '700' },
-});
+const useStyles = createThemedStyles(({ colors }) => StyleSheet.create({
+  chip: { backgroundColor: colors.surface, borderRadius: 18, paddingVertical: 5, paddingHorizontal: 9 },
+  text: { color: colors.text, fontSize: 13, fontWeight: '700' },
+}));

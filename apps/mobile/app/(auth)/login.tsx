@@ -1,4 +1,4 @@
-import { AuthHeader, authStyles as styles } from '@/components/AuthHeader';
+import { AuthHeader, useAuthStyles } from '@/components/AuthHeader';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,7 +13,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { router } from 'expo-router';
 import { useAuth } from '@/features/auth/AuthContext';
-import { COLORS } from '@/constants/theme';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -23,6 +22,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
+  const { styles, colors, scheme } = useAuthStyles();
   const { signIn } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -65,12 +65,13 @@ export default function LoginScreen() {
             name="email"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                keyboardAppearance={scheme}
                 accessibilityLabel="Email"
                 style={styles.input}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 placeholder="you@example.com"
-                placeholderTextColor={COLORS.forestMuted}
+                placeholderTextColor={colors.muted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -88,11 +89,12 @@ export default function LoginScreen() {
             name="password"
             render={({ field: { onChange, value } }) => (
               <TextInput
+                keyboardAppearance={scheme}
                 accessibilityLabel="Password"
                 style={styles.input}
                 secureTextEntry
                 placeholder="Your password"
-                placeholderTextColor={COLORS.forestMuted}
+                placeholderTextColor={colors.muted}
                 value={value}
                 onChangeText={onChange}
               />
@@ -111,7 +113,7 @@ export default function LoginScreen() {
           onPress={handleSubmit(onSubmit)}
         >
           {isSubmitting ? (
-            <ActivityIndicator color={COLORS.ivory} />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.primaryBtnText}>Sign in</Text>
           )}

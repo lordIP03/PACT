@@ -1,4 +1,4 @@
-import { ui } from '@/constants/ui';
+import { createThemedStyles } from '@/constants/ui';
 import { ProgressTrack } from '@/components/ProgressTrack';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -19,13 +19,21 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { useActiveTracking } from '@/hooks/useActiveTracking';
 import { getCommitmentApi } from '@/services/apiClient';
 import {
-  COLORS,
   formatDurationClock,
   formatRupees,
   haversineMetersClient,
 } from '@/constants/theme';
 
+const darkMap = [
+  { elementType: 'geometry', stylers: [{ color: '#1C3029' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#CDE1D9' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0B1512' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#455D54' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#12232E' }] },
+];
+
 export default function ActiveActivityScreen() {
+  const { styles, colors, ui, scheme } = useStyles();
   const { commitmentId } = useLocalSearchParams<{ commitmentId: string }>();
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
@@ -149,12 +157,12 @@ export default function ActiveActivityScreen() {
           <Text style={styles.targetText}>Elapsed time</Text>
           <Text style={styles.targetValue}>75% target · {commitment ? formatDurationClock(minDurationSeconds) : '—'}</Text>
         </View>
-        <ProgressTrack value={elapsedSeconds} target={minDurationSeconds} color={COLORS.lime} background="#40645A" />
+        <ProgressTrack value={elapsedSeconds} target={minDurationSeconds} color={colors.lime} background="#40645A" />
         <View style={ui.row}>
           <Text style={styles.targetText}>GPS distance</Text>
           <Text style={styles.targetValue}>{(liveDistanceMeters / 1000).toFixed(2)} / {(minDistanceMeters / 1000).toFixed(2)} km</Text>
         </View>
-        <ProgressTrack value={liveDistanceMeters} target={minDistanceMeters} color={COLORS.peach} background="#40645A" />
+        <ProgressTrack value={liveDistanceMeters} target={minDistanceMeters} color={colors.peach} background="#40645A" />
       </View>
 
       <View style={styles.metricsRow}>
@@ -177,6 +185,8 @@ export default function ActiveActivityScreen() {
         <View style={styles.mapWrapper}>
           <MapView
             style={styles.map}
+            userInterfaceStyle={scheme}
+            customMapStyle={scheme === 'dark' ? darkMap : []}
             initialRegion={{
               latitude: latestPoint.latitude,
               longitude: latestPoint.longitude,
@@ -192,7 +202,7 @@ export default function ActiveActivityScreen() {
           >
             <Polyline
               coordinates={mapCoords}
-              strokeColor={COLORS.forest}
+              strokeColor={colors.text}
               strokeWidth={4}
             />
             <Marker coordinate={mapCoords[mapCoords.length - 1]} />
@@ -221,7 +231,7 @@ export default function ActiveActivityScreen() {
           onPress={() => void handleStart()}
         >
           {starting ? (
-            <ActivityIndicator color={COLORS.ivory} />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.primaryBtnText}>Start run</Text>
           )}
@@ -243,7 +253,7 @@ export default function ActiveActivityScreen() {
             }
           >
             {finishing ? (
-              <ActivityIndicator color={COLORS.ivory} />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.primaryBtnText}>Finish run</Text>
             )}
@@ -266,30 +276,30 @@ export default function ActiveActivityScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   container: ui.page,
   content: ui.content,
   headerCard: { ...ui.hero, gap: 14, paddingVertical: 26 },
   eyebrow: { ...ui.eyebrow, textAlign: 'center' },
   timer: {
-    ...ui.value, color: COLORS.white, fontSize: 60, letterSpacing: -2,
+    ...ui.value, color: colors.onHero, fontSize: 60, letterSpacing: -2,
     textAlign: 'center', marginBottom: 8,
   },
-  targetText: { color: COLORS.ivoryMuted, fontSize: 14 },
-  targetValue: { color: COLORS.white, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  targetText: { color: colors.heroMuted, fontSize: 14 },
+  targetValue: { color: colors.onHero, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   metricsRow: { ...ui.card, flexDirection: 'row', flexWrap: 'wrap' },
   metricCard: { flexGrow: 1, flexBasis: 80, gap: 6 },
-  metricLabel: { fontSize: 13, color: COLORS.forestMuted },
+  metricLabel: { fontSize: 13, color: colors.muted },
   metricVal: { ...ui.value, fontSize: 18 },
   mapWrapper: { height: 240, borderRadius: 24, overflow: 'hidden' },
   map: { flex: 1 },
-  mapPlaceholder: { ...ui.card, backgroundColor: COLORS.mint },
-  mapPlaceholderText: { ...ui.body, color: COLORS.forest, textAlign: 'center' },
+  mapPlaceholder: { ...ui.card, backgroundColor: colors.tint },
+  mapPlaceholderText: { ...ui.body, color: colors.text, textAlign: 'center' },
   errorText: ui.error,
   actions: { gap: 12 },
   primaryBtn: ui.button,
-  finishBtn: { ...ui.button, backgroundColor: COLORS.danger },
+  finishBtn: { ...ui.button, backgroundColor: colors.danger },
   primaryBtnText: ui.buttonText,
   reportBtn: { alignItems: 'center', paddingVertical: 14 },
-  reportBtnText: { color: COLORS.green, fontSize: 15, fontWeight: '700' },
-});
+  reportBtnText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
+}));
