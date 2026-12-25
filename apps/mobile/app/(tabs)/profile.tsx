@@ -2,24 +2,16 @@ import { ui } from '@/constants/ui';
 import { RunWeek } from '@/components/RunWeek';
 import { useRuns } from '@/features/dashboard/useRuns';
 import { getStreak } from '@/features/dashboard/streak';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '@/features/auth/AuthContext';
 import { router } from 'expo-router';
 import { COLORS } from '@/constants/theme';
 
 export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { data } = useRuns();
   const streak = data && getStreak(data, Date.now());
   const name = user?.name?.trim();
-  function confirmSignOut() {
-    Alert.alert('Sign out of PACT?', 'You’ll need to sign in again on this device.', [
-      { text: 'Stay signed in', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => {
-        void signOut().catch(() => Alert.alert('Could not sign out', 'Please try again.'));
-      } },
-    ]);
-  }
   return (
     <ScrollView style={ui.page} contentContainerStyle={ui.content}>
       <View style={styles.identity}>
@@ -37,8 +29,10 @@ export default function ProfileScreen() {
           <Text style={ui.heading}>Run streak  ›</Text>
         </TouchableOpacity>
       )}
-      <TouchableOpacity accessibilityRole="button" style={styles.signOut} onPress={confirmSignOut}>
-        <Text style={styles.label}>Sign out</Text>
+      <TouchableOpacity accessibilityRole="button" style={[ui.card, ui.row]}
+        onPress={() => router.push('/settings' as never)}>
+        <Text style={ui.heading}>Settings</Text>
+        <Text style={styles.arrow}>›</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -54,6 +48,5 @@ const styles = StyleSheet.create({
   name: { ...ui.title, color: COLORS.white, textAlign: 'center' },
   email: { color: COLORS.ivoryMuted, textAlign: 'center' },
   best: { marginTop: 14, color: COLORS.lime, fontWeight: '700' },
-  signOut: { alignSelf: 'center', padding: 16 },
-  label: { color: COLORS.danger, fontWeight: '700', fontSize: 16 },
+  arrow: { fontSize: 24, fontWeight: '700', color: COLORS.green },
 });

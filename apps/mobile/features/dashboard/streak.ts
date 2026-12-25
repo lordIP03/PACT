@@ -1,4 +1,5 @@
 import type { CommitmentItem } from '@/services/apiClient';
+import { runState } from './runs';
 
 const DAY = 86400000;
 
@@ -7,45 +8,99 @@ function localDay(date: Date) {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY;
 }
 
+export type DayActivity = {
+  run: CommitmentItem;
+  time: number;
+  timeKind: 'finished' | 'started' | 'planned';
+  status: string;
+  outcome: 'won' | 'forfeited' | 'other';
+};
+
+function calendarActivity(run: CommitmentItem, now: number): DayActivity | null {
+  const session = run.activitySession;
+  const status = runState(run, now);
+  const won = status === 'successful' || status === 'approved';
+  const forfeited = status === 'failed' || status === 'rejected';
+  // The server stamps missed starts with the time it processed the forfeit.
+  const missed = status === 'failed' && !session?.startedAt;
+  const finishedAt = missed ? null : session?.finishedAt;
+  const time = Date.parse(finishedAt ?? session?.startedAt ?? run.scheduledStartAt);
+  if (!Number.isFinite(time) || ((won || forfeited) && time > now)) return null;
+  return {
+    run, time, status,
+    timeKind: finishedAt ? 'finished' : session?.startedAt ? 'started' : 'planned',
+    outcome: won ? 'won' : forfeited ? 'forfeited' : 'other',
+  };
+}
+
 export function getStreak(runs: CommitmentItem[], now: number) {
   const today = localDay(new Date(now));
   const monday = today - (new Date(now).getDay() + 6) % 7;
   const weeklyTotals = { runs: 0, meters: 0, seconds: 0 };
-  const days = new Set<number>();
+  const activities = new Map<number, DayActivity[]>();
+  const lengths = new Map<number, number>();
   for (const run of runs) {
-    const session = run.activitySession;
-    if (session?.status !== 'successful' && session?.status !== 'approved') continue;
-    const date = new Date(session.finishedAt ?? session.startedAt ?? run.scheduledStartAt);
-    if (!Number.isFinite(date.getTime()) || date.getTime() > now) continue;
-    const day = localDay(date);
-    days.add(day);
+    const activity = calendarActivity(run, now);
+    if (!activity) continue;
+    const day = localDay(new Date(activity.time));
+    const entries = activities.get(day);
+    if (entries) entries.push(activity);
+    else activities.set(day, [activity]);
+    if (activity.outcome !== 'won') continue;
+    lengths.set(day, 0);
     if (day >= monday) {
       weeklyTotals.runs++;
-      weeklyTotals.meters += session.distanceMeters ?? 0;
-      weeklyTotals.seconds += session.elapsedDurationSeconds ?? 0;
+      weeklyTotals.meters += run.activitySession?.distanceMeters ?? 0;
+      weeklyTotals.seconds += run.activitySession?.elapsedDurationSeconds ?? 0;
     }
   }
 
   let best = 0;
-  for (const start of days) {
-    if (days.has(start - 1)) continue;
-    let length = 1;
-    while (days.has(start + length)) length++;
+  for (const start of lengths.keys()) {
+    if (lengths.has(start - 1)) continue;
+    let length = 0;
+    while (lengths.has(start + length)) {
+      lengths.set(start + length, length + 1);
+      length++;
+    }
     best = Math.max(best, length);
   }
-  const doneToday = days.has(today);
-  const end = doneToday ? today : today - 1;
-  let current = 0;
-  while (days.has(end - current)) current++;
+  const doneToday = lengths.has(today);
+  const current = lengths.get(today) ?? lengths.get(today - 1) ?? 0;
 
-  const weeks = Array.from({ length: 5 }, (_, week) =>
-    Array.from({ length: 7 }, (_, column) => {
-      const day = monday - (4 - week) * 7 + column;
-      return { date: new Date(day * DAY), done: days.has(day), today: day === today, future: day > today };
-    }),
-  );
-  return { current, best, doneToday, weeks, weeklyTotals };
+  function getDay(day: number) {
+    const entries = activities.get(day) ?? [];
+    return {
+      day, date: new Date(day * DAY), today: day === today, future: day > today,
+      streak: day === today ? current : lengths.get(day) ?? 0,
+      endedStreak: day < today && !lengths.has(day) ? lengths.get(day - 1) : undefined,
+      done: lengths.has(day),
+      forfeited: entries.some(entry => entry.outcome === 'forfeited'),
+      other: entries.some(entry => entry.outcome === 'other'),
+      entries,
+    };
+  }
+
+  function getMonth(offset: number) {
+    const date = new Date(today * DAY);
+    date.setUTCMonth(date.getUTCMonth() + offset, 1);
+    const first = date.getTime() / DAY;
+    const padding = (date.getUTCDay() + 6) % 7;
+    const next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY;
+    const weeks = Array.from({ length: Math.ceil((next - first + padding) / 7) }, (_, row) =>
+      Array.from({ length: 7 }, (_, column) => {
+        const day = first - padding + row * 7 + column;
+        return day < first || day >= next ? null : getDay(day);
+      }),
+    );
+    return { date, weeks };
+  }
+  const week = Array.from({ length: 7 }, (_, column) => getDay(monday + column));
+  return { current, best, today, doneToday, week, weeklyTotals, getDay, getMonth };
 }
+
+export type RunStreak = ReturnType<typeof getStreak>;
+export type CalendarDay = ReturnType<RunStreak['getDay']>;
 
 export function streakMessage({ current, doneToday }: ReturnType<typeof getStreak>) {
   if (doneToday) return 'Today’s run counts. See you tomorrow!';
