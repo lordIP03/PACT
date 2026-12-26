@@ -107,7 +107,9 @@ model Commitment {
   activityType            ActivityType     @default(running) @map("activity_type")
   scheduledStartAt        DateTime         @map("scheduled_start_at")
   timezone                String           // IANA timezone string
-  plannedDurationSeconds  Int              @map("planned_duration_seconds")
+  /// Exactly one running goal is set. Existing pacts keep their duration.
+  plannedDurationSeconds  Int?             @map("planned_duration_seconds")
+  plannedDistanceMeters   Int?             @map("planned_distance_meters")
   /// Stake in paise
   stakeAmountPaise        Int              @map("stake_amount_paise")
   cancellationDeadlineAt  DateTime         @map("cancellation_deadline_at")

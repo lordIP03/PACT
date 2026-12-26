@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { COMMITMENT_RULES } from '@pact/shared';
+import { COMMITMENT_RULES, formatRunGoal } from '@pact/shared';
 import { formatDateTime, formatRupees } from '@/constants/theme';
 import { canCancel, runState } from '@/features/dashboard/runs';
 import { useDashboard } from '@/features/dashboard/useDashboard';
@@ -23,7 +23,7 @@ const planRun = () => router.navigate('/(tabs)/create');
 const openRun = (id: string) => router.push(('/activity/' + id) as never);
 
 function summary(run: CommitmentItem) {
-  return Math.round(run.plannedDurationSeconds / 60) + ' min  ·  ' + formatRupees(run.stakeAmountPaise);
+  return formatRunGoal(run) + '  ·  ' + formatRupees(run.stakeAmountPaise);
 }
 
 function showDetails(run: CommitmentItem, cancel: (id: string) => void) {

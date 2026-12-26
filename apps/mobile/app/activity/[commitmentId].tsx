@@ -96,7 +96,7 @@ export default function ActiveActivityScreen() {
     elapsedSeconds > 0 ? liveDistanceMeters / elapsedSeconds : 0;
 
   const commitment = commitmentQuery.data?.commitment;
-  const minDistanceMeters = commitment?.minimumDistanceMeters ?? 1000;
+  const minDistanceMeters = commitment?.minimumDistanceMeters ?? 0;
   const minDurationSeconds = commitment?.minimumDurationSeconds ?? 0;
 
   const handleStart = async () => {
@@ -156,14 +156,22 @@ export default function ActiveActivityScreen() {
         </Text>
         <View style={ui.row}>
           <Text style={styles.targetText}>Elapsed time</Text>
-          <Text style={styles.targetValue}>75% target · {commitment ? formatDurationClock(minDurationSeconds) : '—'}</Text>
+          {minDurationSeconds > 0 && (
+            <Text style={styles.targetValue}>75% target · {formatDurationClock(minDurationSeconds)}</Text>
+          )}
         </View>
-        <ProgressTrack value={elapsedSeconds} target={minDurationSeconds} color={colors.lime} background="#40645A" />
+        {minDurationSeconds > 0 && (
+          <ProgressTrack value={elapsedSeconds} target={minDurationSeconds} color={colors.lime} background="#40645A" />
+        )}
         <View style={ui.row}>
           <Text style={styles.targetText}>GPS distance</Text>
-          <Text style={styles.targetValue}>{(liveDistanceMeters / 1000).toFixed(2)} / {(minDistanceMeters / 1000).toFixed(2)} km</Text>
+          <Text style={styles.targetValue}>
+            {Math.floor(liveDistanceMeters) / 1000} / {commitment ? minDistanceMeters / 1000 : '—'} km
+          </Text>
         </View>
-        <ProgressTrack value={liveDistanceMeters} target={minDistanceMeters} color={colors.peach} background="#40645A" />
+        {minDistanceMeters > 0 && (
+          <ProgressTrack value={liveDistanceMeters} target={minDistanceMeters} color={colors.peach} background="#40645A" />
+        )}
       </View>
 
       <View style={styles.metricsRow}>

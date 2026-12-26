@@ -219,6 +219,16 @@ Adds clearly labelled **simulated/demo funds** to the user's wallet. Never proce
 ### `POST /api/v1/commitments` *(Auth required)*
 Creates a running commitment and atomically locks the simulated stake in the wallet ledger.
 
+Supply exactly one goal field. Use `plannedDurationMinutes` for 1–360 whole minutes or
+`plannedDistanceMeters` for a whole number of metres starting at 1,000. For example,
+replace `"plannedDurationMinutes": 30` with `"plannedDistanceMeters": 2500` for a 2.5 km run.
+Timed pacts require 75% of the planned duration and at least 1 km of GPS distance.
+Distance pacts require the full chosen distance with no minimum time. Both use the
+same start window, cancellation cutoff and GPS evidence checks.
+
+The commitment returned by the API has a null value for the unused goal. A distance
+pact has `minimumDurationSeconds: 0` and `minimumDistanceMeters` equal to its planned distance.
+
 **Request:**
 ```json
 {
@@ -244,6 +254,7 @@ Creates a running commitment and atomically locks the simulated stake in the wal
       "scheduledStartAt": "2026-12-02T00:00:00.000Z",
       "timezone": "Asia/Kolkata",
       "plannedDurationSeconds": 1800,
+      "plannedDistanceMeters": null,
       "minimumDurationSeconds": 1350,
       "minimumDistanceMeters": 1000,
       "stakeAmountPaise": 5000,

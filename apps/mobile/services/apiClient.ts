@@ -160,7 +160,8 @@ export interface CommitmentItem {
   activityType: 'running';
   scheduledStartAt: string;
   timezone: string;
-  plannedDurationSeconds: number;
+  plannedDurationSeconds: number | null;
+  plannedDistanceMeters: number | null;
   minimumDurationSeconds: number;
   minimumDistanceMeters: number;
   stakeAmountPaise: number;
@@ -179,13 +180,16 @@ export interface CommitmentItem {
   } | null;
 }
 
+export type PactGoal =
+  | { plannedDurationMinutes: number; plannedDistanceMeters?: never }
+  | { plannedDistanceMeters: number; plannedDurationMinutes?: never };
+
 export function createCommitmentApi(
   accessToken: string,
-  payload: {
+  payload: PactGoal & {
     activityType: 'running';
     scheduledStartAt: string;
     timezone: string;
-    plannedDurationMinutes: number;
     stakeAmountPaise: number;
     rulesAccepted: true;
     idempotencyKey?: string;
@@ -239,7 +243,8 @@ export interface StartActivityResponse {
   };
   commitment: {
     id: string;
-    plannedDurationSeconds: number;
+    plannedDurationSeconds: number | null;
+    plannedDistanceMeters: number | null;
     minimumDurationSeconds: number;
     minimumDistanceMeters: number;
   };

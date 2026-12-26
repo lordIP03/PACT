@@ -41,6 +41,7 @@ export async function listAdminReviews(options: {
                 scheduledStartAt: true,
                 timezone: true,
                 plannedDurationSeconds: true,
+                plannedDistanceMeters: true,
                 stakeAmountPaise: true,
                 status: true,
                 settledAt: true,

@@ -1,9 +1,8 @@
 import { ActivityStatus, CommitmentStatus } from '@prisma/client';
 import {
-  COMMITMENT_RULES,
   GpsBatchUploadResult,
   GpsSampleInput,
-  calculateMinimumDurationSeconds,
+  getRunRequirements,
 } from '@pact/shared';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../middleware/errorHandler';
@@ -61,10 +60,7 @@ export async function startActivitySession(
         activitySession: session,
         commitment: {
           ...commitment,
-          minimumDurationSeconds: calculateMinimumDurationSeconds(
-            commitment.plannedDurationSeconds,
-          ),
-          minimumDistanceMeters: COMMITMENT_RULES.MINIMUM_DISTANCE_METERS,
+          ...getRunRequirements(commitment),
         },
         nextSequenceNumber: (maxSeq._max.sequenceNumber ?? -1) + 1,
       };
@@ -123,10 +119,7 @@ export async function startActivitySession(
       activitySession: updatedSession,
       commitment: {
         ...updatedCommitment,
-        minimumDurationSeconds: calculateMinimumDurationSeconds(
-          updatedCommitment.plannedDurationSeconds,
-        ),
-        minimumDistanceMeters: COMMITMENT_RULES.MINIMUM_DISTANCE_METERS,
+        ...getRunRequirements(updatedCommitment),
       },
       nextSequenceNumber: 0,
     };
@@ -259,10 +252,7 @@ export async function getActivitySession(
     activitySession: sessionFields,
     commitment: {
       ...commitment,
-      minimumDurationSeconds: calculateMinimumDurationSeconds(
-        commitment.plannedDurationSeconds,
-      ),
-      minimumDistanceMeters: COMMITMENT_RULES.MINIMUM_DISTANCE_METERS,
+      ...getRunRequirements(commitment),
     },
     pointCount: gpsPoints.length,
     lastPoint: gpsPoints.length > 0 ? gpsPoints[gpsPoints.length - 1] : null,
@@ -287,24 +277,22 @@ export interface ActivityEvaluation {
 
 /**
  * Pure rule evaluation for finishing a running session.
- * Routes sessions that met duration (>=75%) but lack usable GPS (<2 valid points)
+ * Routes sessions that met any time requirement but lack usable GPS (<2 valid points)
  * to `interrupted` rather than auto-forfeiting.
  */
 export function evaluateActivityOutcome(params: {
   startedAt: Date;
   scheduledStartAt: Date;
   latestStartAt: Date;
-  plannedDurationSeconds: number;
+  plannedDurationSeconds: number | null;
+  plannedDistanceMeters?: number | null;
   elapsedDurationSeconds: number;
   distanceMeters: number;
   validPointCount: number;
   rejectedPointCount: number;
   averageSpeedMs: number;
 }): ActivityEvaluation {
-  const minimumDurationSeconds = calculateMinimumDurationSeconds(
-    params.plannedDurationSeconds,
-  );
-  const minimumDistanceMeters = COMMITMENT_RULES.MINIMUM_DISTANCE_METERS;
+  const { minimumDurationSeconds, minimumDistanceMeters } = getRunRequirements(params);
 
   const passedGraceWindow =
     params.startedAt >= params.scheduledStartAt &&
@@ -404,6 +392,7 @@ export async function finishActivitySession(
             scheduledStartAt: commitment.scheduledStartAt,
             latestStartAt: commitment.latestStartAt,
             plannedDurationSeconds: commitment.plannedDurationSeconds,
+            plannedDistanceMeters: commitment.plannedDistanceMeters,
             elapsedDurationSeconds: elapsed,
             distanceMeters: session.distanceMeters ?? dist.distanceMeters,
             validPointCount: dist.validPointCount,
@@ -482,6 +471,7 @@ export async function finishActivitySession(
       scheduledStartAt: commitment.scheduledStartAt,
       latestStartAt: commitment.latestStartAt,
       plannedDurationSeconds: commitment.plannedDurationSeconds,
+      plannedDistanceMeters: commitment.plannedDistanceMeters,
       elapsedDurationSeconds,
       distanceMeters: dist.distanceMeters,
       validPointCount: dist.validPointCount,

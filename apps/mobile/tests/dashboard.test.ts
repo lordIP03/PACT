@@ -10,7 +10,7 @@ function run(id: string, offset: number, status = 'scheduled'): CommitmentItem {
     scheduledStartAt: new Date(start).toISOString(),
     latestStartAt: new Date(start + 20 * 60000).toISOString(),
     cancellationDeadlineAt: new Date(start - 60 * 60000).toISOString(),
-    plannedDurationSeconds: 1800, minimumDurationSeconds: 1500,
+    plannedDurationSeconds: 1800, plannedDistanceMeters: null, minimumDurationSeconds: 1500,
     minimumDistanceMeters: 2000, stakeAmountPaise: 5000, settledAt: null,
     activitySession: {
       id, status, startedAt: null, finishedAt: null, elapsedDurationSeconds: null,

@@ -126,6 +126,10 @@ describe('Commitments API (integration)', () => {
     };
 
     const invalidCases = [
+      { ...basePayload, plannedDurationMinutes: undefined },
+      { ...basePayload, plannedDistanceMeters: 5000 },
+      { ...basePayload, plannedDurationMinutes: undefined, plannedDistanceMeters: 999 },
+      { ...basePayload, plannedDurationMinutes: undefined, plannedDistanceMeters: 1000.5 },
       { ...basePayload, activityType: 'cycling' },
       { ...basePayload, stakeAmountPaise: 900 },
       { ...basePayload, rulesAccepted: false },

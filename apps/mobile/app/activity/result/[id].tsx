@@ -116,23 +116,25 @@ export default function ActivityResultScreen() {
           <Text style={styles.rowVal}>
             {activitySession.elapsedDurationSeconds !== null
               ? formatDurationClock(activitySession.elapsedDurationSeconds)
-              : '—'}{' '}
-            (min {formatDurationClock(commitment.minimumDurationSeconds)})
+              : '—'}
+            {commitment.minimumDurationSeconds > 0 && ` (min ${formatDurationClock(commitment.minimumDurationSeconds)})`}
           </Text>
         </View>
-        <ProgressTrack
-          value={activitySession.elapsedDurationSeconds ?? 0}
-          target={commitment.minimumDurationSeconds}
-          color={colors.accent}
-          background={colors.background}
-        />
+        {commitment.minimumDurationSeconds > 0 && (
+          <ProgressTrack
+            value={activitySession.elapsedDurationSeconds ?? 0}
+            target={commitment.minimumDurationSeconds}
+            color={colors.accent}
+            background={colors.background}
+          />
+        )}
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Distance</Text>
           <Text style={styles.rowVal}>
             {activitySession.distanceMeters !== null
-              ? `${(activitySession.distanceMeters / 1000).toFixed(2)} km`
+              ? `${Math.floor(activitySession.distanceMeters) / 1000} km`
               : '0.00 km'}{' '}
-            (min {(commitment.minimumDistanceMeters / 1000).toFixed(1)} km)
+            (min {commitment.minimumDistanceMeters / 1000} km)
           </Text>
         </View>
         <ProgressTrack

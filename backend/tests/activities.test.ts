@@ -297,6 +297,20 @@ describe('evaluateActivityOutcome (unit)', () => {
   const scheduledStartAt = new Date('2026-12-10T05:30:00.000Z');
   const latestStartAt = new Date('2026-12-10T05:50:00.000Z');
 
+  it.each([
+    [2499.99, 10, 'failed'],
+    [2500, 10, 'successful'],
+    [0, 1, 'interrupted'],
+  ] as const)('evaluates a 2.5 km goal at %s metres with %s usable samples', (distanceMeters, validPointCount, outcome) => {
+    const result = evaluateActivityOutcome({
+      scheduledStartAt, latestStartAt, startedAt: scheduledStartAt,
+      plannedDurationSeconds: null, plannedDistanceMeters: 2500,
+      elapsedDurationSeconds: 600, distanceMeters, validPointCount,
+      rejectedPointCount: 0, averageSpeedMs: distanceMeters / 600,
+    });
+    expect(result).toMatchObject({ outcome, minimumDistanceMeters: 2500, minimumDurationSeconds: 0 });
+  });
+
   it('passes when started in grace window, >= 75% duration (walking/breaks allowed), and >= 1 km', () => {
     const res = evaluateActivityOutcome({
       startedAt: new Date('2026-12-10T05:45:00.000Z'),
@@ -439,6 +453,42 @@ describe('POST /api/v1/activities/:id/finish (integration)', () => {
 
   afterAll(async () => {
     await prisma.$disconnect();
+  });
+
+  it('persists a distance goal through start, finish, retry and settlement', async () => {
+    const auth = `Bearer ${token}`;
+    const created = await request(app).post('/api/v1/commitments').set('Authorization', auth)
+      .send({
+        activityType: 'running', scheduledStartAt: minutesFromNowIso(5), timezone: 'Asia/Kolkata',
+        plannedDistanceMeters: 2500, stakeAmountPaise: 1000, rulesAccepted: true,
+      }).expect(201);
+    const goal = {
+      plannedDistanceMeters: 2500, plannedDurationSeconds: null,
+      minimumDistanceMeters: 2500, minimumDurationSeconds: 0,
+    };
+    const { commitment } = created.body.data;
+    expect(commitment).toMatchObject(goal);
+    await prisma.commitment.update({
+      where: { id: commitment.id }, data: { scheduledStartAt: new Date(Date.now() - 60000) },
+    });
+    const started = await request(app).post('/api/v1/activities/start').set('Authorization', auth)
+      .send({ commitmentId: commitment.id }).expect(201);
+    expect(started.body.data.commitment).toMatchObject(goal);
+    const path = `/api/v1/activities/${started.body.data.activitySession.id}`;
+    const finalPoints = [12.97, 12.99].map((latitude, sequenceNumber) => ({
+      latitude, longitude: 77.59, sequenceNumber, recordedAt: new Date().toISOString(),
+    }));
+    // 2.22 km clears the original 1 km floor but falls short of this pact.
+    for (const isDuplicate of [false, true]) {
+      const finished = await request(app).post(path + '/finish').set('Authorization', auth)
+        .send({ finalPoints }).expect(200);
+      expect(finished.body.data).toMatchObject({
+        isDuplicate, evaluation: { outcome: 'failed', minimumDistanceMeters: 2500 },
+        settlement: { outcome: 'failed' },
+      });
+    }
+    const details = await request(app).get(path).set('Authorization', auth).expect(200);
+    expect(details.body.data.commitment).toMatchObject(goal);
   });
 
   it('requires auth and enforces ownership on finish', async () => {

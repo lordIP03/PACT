@@ -11,7 +11,8 @@
 - **Local mobile buffer:** `apps/mobile/storage/gpsDatabase.ts` buffers GPS samples in SQLite (`local_gps_points`) with `synced = 0` before network upload, marking points `synced = 1` only after server acknowledgment.
 - **Final upload:** Finish and issue reporting wait for pending GPS writes, then sync the queue in batches of up to 100. Every sequence must be acknowledged as accepted or already stored for the same session. A failed upload leaves the unconfirmed batch queued and the action available for retry. The backend still supports inline final samples.
 - **Distance formula:** `backend/src/utils/gpsDistance.ts` orders samples by `sequenceNumber`, excludes samples whose `accuracyMeters > 50` (configurable via `GPS_RULES.MAX_ACCEPTABLE_ACCURACY_METERS`), and sums great-circle distances between consecutive valid points using the **Haversine** formula (`R = 6,371,000 m`).
-- **Missing/poor GPS handling:** If elapsed duration meets the 75% threshold but fewer than 2 usable GPS samples exist, the session transitions to `interrupted` rather than `failed`, preventing silent forfeiture on genuine GPS/device issues.
+- **Run goals** are stored as either `planned_duration_seconds` or `planned_distance_meters`. A database constraint requires exactly one. Existing timed runs require 75% of the planned duration and at least 1 km. Distance runs require the full target, with no minimum duration.
+- **GPS evidence** requires at least two usable samples. If a run started within the grace window and met any required duration, insufficient GPS evidence leads to `interrupted` for review.
 
 ## 3. Settlement and review
 - The no-show job considers up to 50 expired commitments per tick, oldest first. It locks the commitment and session before rechecking eligibility. Busy rows are skipped for a later tick.

@@ -113,7 +113,8 @@ export function useActiveTracking(accessToken: string | null) {
         sessionId: started.activitySession.id,
         commitmentId: started.commitment.id,
         startedAt: started.activitySession.startedAt,
-        plannedDurationSeconds: started.commitment.plannedDurationSeconds,
+        // The local GPS cache has a non-null duration column, even for untimed runs.
+        plannedDurationSeconds: started.commitment.plannedDurationSeconds ?? 0,
         nextSequenceNumber: started.nextSequenceNumber,
         status: 'in_progress',
       };

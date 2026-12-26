@@ -56,7 +56,8 @@ export interface ReviewListItem {
       id: string;
       scheduledStartAt: string;
       timezone: string;
-      plannedDurationSeconds: number;
+      plannedDurationSeconds: number | null;
+      plannedDistanceMeters: number | null;
       stakeAmountPaise: number;
       status: string;
       settledAt: string | null;

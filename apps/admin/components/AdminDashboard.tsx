@@ -510,11 +510,11 @@ export function AdminDashboard() {
                   }}
                 >
                   <div style={{ padding: '12px', background: '#F2EBDD', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>Planned Duration</div>
+                    <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>Run goal</div>
                     <div style={{ fontWeight: 700 }}>
-                      {formatDuration(
-                        detail.report.activitySession.commitment.plannedDurationSeconds,
-                      )}
+                      {detail.report.activitySession.commitment.plannedDistanceMeters != null
+                        ? `${detail.report.activitySession.commitment.plannedDistanceMeters / 1000} km`
+                        : formatDuration(detail.report.activitySession.commitment.plannedDurationSeconds)}
                     </div>
                   </div>
                   <div style={{ padding: '12px', background: '#F2EBDD', borderRadius: '8px' }}>

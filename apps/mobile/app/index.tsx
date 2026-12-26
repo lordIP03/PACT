@@ -85,7 +85,7 @@ export default function OnboardingScreen() {
       <View style={ui.card}>
         <Text style={ui.heading}>How a pact works</Text>
         <Text style={ui.body}>
-          Choose when and how long to run. Put at least ₹10 of simulated funds on your pact.
+          Choose a start time and a goal in minutes or kilometres. Stake at least ₹10 in demo funds.
           Cancel at least 2 hours before the start to release your stake.
         </Text>
         <View style={styles.targets}>
@@ -101,8 +101,9 @@ export default function OnboardingScreen() {
           ))}
         </View>
         <Text style={ui.body}>
-          Start within 20 minutes of your scheduled time, run for at least 75% of your plan
-          and cover at least 1 km to earn your full stake back. Miss a locked run and your
+          Start within 20 minutes. For timed runs, complete at least 75% of your time and
+          cover 1 km. For distance runs, cover your full goal at any pace.
+          Succeed to get your stake back. Miss a locked run and your
           stake goes to simulated charity. We review device crashes manually.
         </Text>
       </View>

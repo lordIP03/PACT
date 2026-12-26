@@ -41,7 +41,8 @@ export default function TabsLayout() {
         title: 'Home', headerShown: false, tabBarIcon: icon(require('../../assets/home.png'), colors),
       }} />
       <Tabs.Screen name="create" options={{
-        title: 'New Pact', tabBarIcon: icon(require('../../assets/create.png'), colors),
+        title: 'New Pact', headerShown: false, tabBarHideOnKeyboard: true,
+        tabBarIcon: icon(require('../../assets/create.png'), colors),
       }} />
       <Tabs.Screen name="wallet" options={{
         title: 'Wallet', tabBarIcon: icon(require('../../assets/wallet.png'), colors),

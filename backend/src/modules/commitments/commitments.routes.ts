@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { CommitmentStatus } from '@prisma/client';
 import { z } from 'zod';
-import { COMMITMENT_RULES } from '@pact/shared';
+import { COMMITMENT_RULES, MAX_STORED_INT } from '@pact/shared';
 import { verifyToken } from '../../middleware/auth';
 import {
   cancelCommitment,
@@ -28,10 +28,14 @@ const createCommitmentSchema = z.object({
     .number()
     .int('plannedDurationMinutes must be an integer')
     .min(1, 'Minimum planned duration is 1 minute')
-    .max(360, 'Maximum planned duration is 360 minutes'),
+    .max(COMMITMENT_RULES.MAXIMUM_DURATION_MINUTES)
+    .optional(),
+  plannedDistanceMeters: z.number().int().min(COMMITMENT_RULES.MINIMUM_DISTANCE_METERS)
+    .max(MAX_STORED_INT).optional(),
   stakeAmountPaise: z
     .number()
     .int('stakeAmountPaise must be an integer in paise')
+    .max(MAX_STORED_INT)
     .min(
       COMMITMENT_RULES.MINIMUM_STAKE_PAISE,
       `Minimum stake is ${COMMITMENT_RULES.MINIMUM_STAKE_PAISE} paise (₹10)`,
@@ -70,7 +74,9 @@ commitmentsRouter.post(
         userId: req.userId,
         scheduledStartAt: new Date(body.data.scheduledStartAt),
         timezone: body.data.timezone,
-        plannedDurationSeconds: body.data.plannedDurationMinutes * 60,
+        plannedDurationSeconds: body.data.plannedDurationMinutes === undefined
+          ? null : body.data.plannedDurationMinutes * 60,
+        plannedDistanceMeters: body.data.plannedDistanceMeters,
         stakeAmountPaise: body.data.stakeAmountPaise,
         rulesAccepted: body.data.rulesAccepted,
         idempotencyKey: resolvedKey,

@@ -2,6 +2,7 @@ import { createThemedStyles } from '@/constants/ui';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { formatRunGoal } from '@pact/shared';
 import { formatDurationClock, formatRupees } from '@/constants/theme';
 import type { CalendarDay, DayActivity } from '@/features/dashboard/streak';
 
@@ -32,7 +33,7 @@ function ActivityRow({ entry, onClose }: { entry: DayActivity; onClose: () => vo
   const details = [
     session?.distanceMeters != null && (session.distanceMeters / 1000).toFixed(2) + ' km',
     session?.elapsedDurationSeconds != null && formatDurationClock(session.elapsedDurationSeconds) + ' elapsed',
-    Math.round(run.plannedDurationSeconds / 60) + ' min planned',
+    formatRunGoal(run) + ' planned',
   ].filter(Boolean);
 
   return (

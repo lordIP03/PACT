@@ -9,7 +9,8 @@ import {
   COMMITMENT_RULES,
   calculateCancellationDeadline,
   calculateLatestStartAt,
-  calculateMinimumDurationSeconds,
+  formatRunGoal,
+  getRunRequirements,
   isValidIanaTimezone,
 } from '@pact/shared';
 import { prisma } from '../../config/prisma';
@@ -48,7 +49,8 @@ export interface CreateCommitmentInput {
   userId: string;
   scheduledStartAt: Date;
   timezone: string;
-  plannedDurationSeconds: number;
+  plannedDurationSeconds: number | null;
+  plannedDistanceMeters?: number | null;
   stakeAmountPaise: number;
   rulesAccepted: boolean;
   idempotencyKey?: string;
@@ -64,6 +66,7 @@ export async function createCommitment({
   scheduledStartAt,
   timezone,
   plannedDurationSeconds,
+  plannedDistanceMeters = null,
   stakeAmountPaise,
   rulesAccepted,
   idempotencyKey,
@@ -87,8 +90,16 @@ export async function createCommitment({
       `Minimum stake is ${COMMITMENT_RULES.MINIMUM_STAKE_PAISE} paise (₹10).`,
     );
   }
-  if (!Number.isInteger(plannedDurationSeconds) || plannedDurationSeconds < 60) {
-    throw httpError(400, 'Planned duration must be at least 60 seconds.');
+  if ((plannedDurationSeconds == null) === (plannedDistanceMeters == null)) {
+    throw httpError(400, 'Choose either minutes or distance for your run.');
+  }
+  if (plannedDurationSeconds != null && (!Number.isInteger(plannedDurationSeconds) ||
+    plannedDurationSeconds < 60 || plannedDurationSeconds > COMMITMENT_RULES.MAXIMUM_DURATION_MINUTES * 60)) {
+    throw httpError(400, 'Planned duration must be between 1 and 360 minutes.');
+  }
+  if (plannedDistanceMeters != null && (!Number.isInteger(plannedDistanceMeters) ||
+    plannedDistanceMeters < COMMITMENT_RULES.MINIMUM_DISTANCE_METERS)) {
+    throw httpError(400, 'Planned distance must be at least 1 km.');
   }
 
   const cancellationDeadlineAt = calculateCancellationDeadline(scheduledStartAt);
@@ -148,6 +159,7 @@ export async function createCommitment({
           scheduledStartAt,
           timezone,
           plannedDurationSeconds,
+          plannedDistanceMeters,
           stakeAmountPaise,
           cancellationDeadlineAt,
           latestStartAt,
@@ -168,7 +180,7 @@ export async function createCommitment({
           commitmentId: commitment.id,
           entryType: LedgerEntryType.commitment_lock,
           amountPaise: stakeAmountPaise,
-          description: `Simulated stake locked for running commitment (${plannedDurationSeconds / 60} min)`,
+          description: `Simulated stake locked for running commitment (${formatRunGoal(commitment)})`,
           referenceId: customLockRef ?? `commitment-lock:${commitment.id}`,
         },
       });
@@ -369,15 +381,12 @@ export async function cancelCommitment(
 
 function formatCommitment<
   T extends {
-    plannedDurationSeconds: number;
-    stakeAmountPaise: number;
+    plannedDurationSeconds: number | null;
+    plannedDistanceMeters: number | null;
   },
 >(commitment: T) {
   return {
     ...commitment,
-    minimumDurationSeconds: calculateMinimumDurationSeconds(
-      commitment.plannedDurationSeconds,
-    ),
-    minimumDistanceMeters: COMMITMENT_RULES.MINIMUM_DISTANCE_METERS,
+    ...getRunRequirements(commitment),
   };
 }
