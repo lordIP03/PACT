@@ -10,12 +10,13 @@ const choices = {
 };
 
 type Props = {
+  compact?: boolean;
   kind: GoalMode | 'stake';
   value: string;
   onChange: (value: string) => void;
 };
 
-export function AmountPicker({ kind, value, onChange }: Props) {
+export function AmountPicker({ kind, value, onChange, compact }: Props) {
   const { styles: s, colors, scheme } = useStyles();
   const { label, unit, presets, min, step } = choices[kind];
   const current = Number(value.replace(',', '.')) || 0;
@@ -40,7 +41,7 @@ export function AmountPicker({ kind, value, onChange }: Props) {
   }
 
   return (
-    <View style={s.group}>
+    <View style={compact ? s.compactGroup : s.group}>
       <View style={s.row}>
         {adjust(-1)}
         <View style={s.value}>
@@ -50,7 +51,7 @@ export function AmountPicker({ kind, value, onChange }: Props) {
             onChangeText={onChange} keyboardAppearance={scheme} returnKeyType="done"
             placeholder="0" placeholderTextColor={colors.muted} selectionColor={colors.accent}
             maxFontSizeMultiplier={1.15} keyboardType={kind === 'distance' ? 'decimal-pad' : 'number-pad'}
-            style={[s.input, { fontSize: value.length < 4 ? 62 : value.length < 6 ? 44 : 28 }]}
+            style={[s.input, compact && s.compactInput, { fontSize: value.length < 4 ? (compact ? 50 : 62) : value.length < 6 ? 44 : 28 }]}
           />
           {kind !== 'stake' && <Text style={s.unit}>{unit}</Text>}
         </View>
@@ -75,6 +76,8 @@ export function AmountPicker({ kind, value, onChange }: Props) {
 
 const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   group: { gap: 24 },
+  compactGroup: { gap: 10 },
+  compactInput: { height: 72 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'space-between' },
   value: { flex: 1, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 4 },
   currency: { ...ui.value, fontSize: 32, color: colors.accent },

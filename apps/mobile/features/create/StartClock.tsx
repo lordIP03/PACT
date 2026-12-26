@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type GestureResponderEvent } from 'react-native';
 import { createThemedStyles } from '@/constants/ui';
 import { dialValue, pad, shiftDay, type ClockChoice, type ClockPart } from './pact';
@@ -26,7 +26,6 @@ const TickMarks = memo(function TickMarks({ size }: { size: number }) {
 });
 
 type Props = {
-  size: number;
   clock: ClockChoice;
   start: Date;
   today: Date;
@@ -35,15 +34,17 @@ type Props = {
   onChange: (value: ClockChoice) => void;
 };
 
-export function StartClock({ size, clock, start, today, part, onPart, onChange }: Props) {
+export function StartClock({ clock, start, today, part, onPart, onChange }: Props) {
   const { styles: s } = useStyles();
+  const [size, setSize] = useState(196);
   const isHour = part === 'hour';
   const isPM = clock.hour >= 12;
   const hour = clock.hour % 12;
   const value = isHour ? hour : clock.minute;
   const divisions = isHour ? 12 : 60;
   const center = size / 2;
-  const radius = center - 38;
+  const markRadius = size < 234 ? 17 : 20;
+  const radius = center - markRadius - 18;
   const selectedLabel = isHour || value % 5 === 0;
   const handLength = selectedLabel ? radius : radius - 23;
   const tip = point(handLength, value / divisions);
@@ -106,37 +107,45 @@ export function StartClock({ size, clock, start, today, part, onPart, onChange }
           })}
         </View>
       </View>
-      <View style={[s.face, { width: size, height: size, borderRadius: center }]}
-        accessible accessibilityRole="adjustable" accessibilityLabel={isHour ? 'Start hour' : 'Start minute'}
-        accessibilityValue={{ text: String(isHour ? hour || 12 : clock.minute) }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={({ nativeEvent }) => {
-          select((value + divisions + (nativeEvent.actionName === 'increment' ? 1 : -1)) % divisions);
-        }}
-        onStartShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={event => pick(event)}
-        onResponderMove={event => pick(event)}
-        onResponderRelease={event => pick(event, true)}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <TickMarks size={size} />
-          <View style={[s.hand, {
-            height: handLength, left: center + tip.x / 2 - 1.5, top: center + tip.y / 2 - handLength / 2,
-            transform: [{ rotate: `${value * 360 / divisions}deg` }],
-          }]} />
-          <View style={[s.pin, { left: center - 6, top: center - 6 }]} />
-          {!selectedLabel && <View style={[s.pin, { left: center + tip.x - 6, top: center + tip.y - 6 }]} />}
-          {hours.map(i => {
-            const { x, y } = point(radius, i / 12);
-            const selected = value === (isHour ? i : i * 5);
-            return (
-              <View key={i} style={[s.mark, { left: center + x - 20, top: center + y - 20 }, selected && s.selectedMark]}>
-                <Text style={[s.number, selected && s.selectedNumber]} maxFontSizeMultiplier={1.15}>
-                  {isHour ? i || 12 : pad(i * 5)}
-                </Text>
-              </View>
-            );
-          })}
+      {/* Reserve the date and time controls first, then fit the dial in the remaining space. */}
+      <View style={s.dialSpace} onLayout={({ nativeEvent: { layout } }) => {
+        setSize(Math.floor(Math.min(layout.width, layout.height)));
+      }}>
+        <View style={[s.face, { width: size, height: size, borderRadius: center }]}
+          accessible accessibilityRole="adjustable" accessibilityLabel={isHour ? 'Start hour' : 'Start minute'}
+          accessibilityValue={{ text: String(isHour ? hour || 12 : clock.minute) }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            select((value + divisions + (nativeEvent.actionName === 'increment' ? 1 : -1)) % divisions);
+          }}
+          onStartShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={event => pick(event)}
+          onResponderMove={event => pick(event)}
+          onResponderRelease={event => pick(event, true)}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <TickMarks size={size} />
+            <View style={[s.hand, {
+              height: handLength, left: center + tip.x / 2 - 1.5, top: center + tip.y / 2 - handLength / 2,
+              transform: [{ rotate: `${value * 360 / divisions}deg` }],
+            }]} />
+            <View style={[s.pin, { left: center - 6, top: center - 6 }]} />
+            {!selectedLabel && <View style={[s.pin, { left: center + tip.x - 6, top: center + tip.y - 6 }]} />}
+            {hours.map(i => {
+              const { x, y } = point(radius, i / 12);
+              const selected = value === (isHour ? i : i * 5);
+              return (
+                <View key={i} collapsable={false} style={[s.mark, {
+                  left: center + x - markRadius, top: center + y - markRadius,
+                  width: markRadius * 2, height: markRadius * 2, borderRadius: markRadius,
+                }, selected && s.selectedMark]}>
+                  <Text style={[s.number, selected && s.selectedNumber]} maxFontSizeMultiplier={1.15}>
+                    {isHour ? i || 12 : pad(i * 5)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
       </View>
       <View style={s.date}>
@@ -160,11 +169,12 @@ const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   periodText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   selectedPeriod: { backgroundColor: colors.hero },
   selectedPeriodText: { color: colors.lime },
-  face: { alignSelf: 'center', backgroundColor: colors.hero },
+  dialSpace: { flexGrow: 1, minHeight: 196, maxHeight: 326, alignItems: 'center', justifyContent: 'center' },
+  face: { position: 'absolute', backgroundColor: colors.hero },
   tick: { position: 'absolute', width: 2, backgroundColor: colors.heroMuted, borderRadius: 1 },
   hand: { position: 'absolute', width: 3, backgroundColor: colors.lime },
   pin: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: colors.lime },
-  mark: { position: 'absolute', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  mark: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   selectedMark: { backgroundColor: colors.lime },
   number: { fontSize: 18, color: colors.onHero, fontWeight: '600', fontVariant: ['tabular-nums'] },
   selectedNumber: { color: colors.onLime, fontWeight: '800' },

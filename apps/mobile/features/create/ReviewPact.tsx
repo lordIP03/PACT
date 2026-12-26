@@ -10,6 +10,7 @@ import { formatTime, goalDetails } from './pact';
 const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
 type Props = {
+  compact: boolean;
   start: Date;
   now: Date;
   goal: PactGoal;
@@ -22,36 +23,36 @@ type Props = {
 export function goalRule(goal: PactGoal) {
   const { minimumDurationSeconds, minimumDistanceMeters } = getRunRequirements(goalDetails(goal));
   const km = minimumDistanceMeters / 1000;
-  if (!minimumDurationSeconds) return `Cover ${km} km with GPS tracking, at any pace.`;
+  if (!minimumDurationSeconds) return `Cover ${km} km at any pace with GPS on.`;
   const minutes = Math.floor(minimumDurationSeconds / 60);
   const seconds = minimumDurationSeconds % 60;
   const time = [minutes && `${minutes} min`, seconds && `${seconds} sec`].filter(Boolean).join(' ');
-  return `Run for at least ${time} (${COMMITMENT_RULES.MINIMUM_DURATION_PERCENT}%) and cover ${km} km with GPS tracking.`;
+  return `Run at least ${time} (${COMMITMENT_RULES.MINIMUM_DURATION_PERCENT}%) and ${km} km by GPS.`;
 }
 
-export function ReviewPact({ start, now, goal, stake, accepted, disabled, onAccept }: Props) {
+export function ReviewPact({ start, now, goal, stake, accepted, disabled, onAccept, compact }: Props) {
   const { styles: s, ui } = useStyles();
   const deadline = calculateCancellationDeadline(start);
   const latest = calculateLatestStartAt(start);
   const showDay = (time: Date) => time.toDateString() === start.toDateString()
     ? formatTime(time) : `${date.format(time)}, ${formatTime(time)}`;
   const rules = [
-    `Start between ${formatTime(start)} and ${showDay(latest)}.`,
+    `Start ${formatTime(start)} – ${showDay(latest)}.`,
     goalRule(goal),
-    deadline > now ? `Cancel before ${showDay(deadline)} to get your stake back.`
-      : 'This pact locks immediately. You won’t be able to cancel.',
-    `Meet your goal to get ${formatRupees(stake)} back. If you miss it, the stake goes to simulated charity.`,
+    deadline > now ? `Cancel before ${showDay(deadline)} for a refund.`
+      : 'This pact locks immediately. No cancellations.',
+    `Meet your goal to get ${formatRupees(stake)} back. Miss it and your stake goes to simulated charity.`,
   ];
 
   return <>
-    <View style={ui.hero}>
+    <View style={[ui.hero, compact && s.compactHero]}>
       <Text style={ui.eyebrow}>{date.format(start).toUpperCase()}  ·  {formatTime(start)}</Text>
       <View style={ui.row}>
         <Text style={s.goal}>{formatRunGoal(goalDetails(goal))}</Text>
         <Text style={s.stake}>{formatRupees(stake)} demo stake</Text>
       </View>
     </View>
-    <View style={s.rules}>
+    <View style={[s.rules, compact && s.compactRules]}>
       {rules.map((rule, index) => (
         <View style={s.line} key={index}>
           <View style={s.dot} />
@@ -70,6 +71,8 @@ export function ReviewPact({ start, now, goal, stake, accepted, disabled, onAcce
 
 const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   goal: { ...ui.title, color: colors.onHero },
+  compactHero: { padding: 12, gap: 4 },
+  compactRules: { gap: 6 },
   stake: { fontWeight: '700', fontSize: 16, color: colors.onHero },
   rules: { gap: 12, paddingHorizontal: 6 },
   line: { flexDirection: 'row', gap: 12 },

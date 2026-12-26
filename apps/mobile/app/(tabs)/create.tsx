@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView,
+  ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView,
   Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -51,11 +51,9 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
   const [targets, setTargets] = useState({ minutes: '30', distance: '5' });
   const [amount, setAmount] = useState('50');
   const [accepted, setAccepted] = useState(false);
-  const [frame, setFrame] = useState({ width: 340, height: 580 });
+  const [height, setHeight] = useState(0);
   const pending = useRef(false);
   const attempt = useRef<{ payload: string; key: string } | null>(null);
-  const transition = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useRef(true);
 
   const step = Math.max(1, pages.indexOf(page));
   const pickingTime = page === 'hour' || page === 'minute';
@@ -83,14 +81,6 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
     },
   });
 
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => { reduceMotion.current = enabled; });
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
-      reduceMotion.current = enabled;
-    });
-    return () => listener.remove();
-  }, []);
-
   useFocusEffect(useCallback(() => {
     const tick = () => setNow(new Date());
     tick();
@@ -109,13 +99,8 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
     setAccepted(false);
     setNow(new Date());
     if (next === 'hour' || next === 'minute') setScheduled(null);
-    const switchDial = (next === 'hour' || next === 'minute') && pickingTime;
-    if (!reduceMotion.current && !switchDial) {
-      transition.setValue(0);
-      Animated.timing(transition, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-    }
     setPage(next);
-  }, [pickingTime, resetError, transition]);
+  }, [resetError]);
 
   const back = useCallback(() => {
     if (page === 'hour') return false;
@@ -175,8 +160,7 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
 
   const action = expired ? 'Choose a new time' : needsFunds ? 'Check wallet' : actions[page];
   const message = timeError ?? create.error?.message;
-  const compact = frame.height < 530;
-  const dialSize = Math.floor(Math.min(326, frame.width, Math.max(226, frame.height - (compact ? 217 : 258))));
+  const compact = height < 470;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={ui.page}>
@@ -198,15 +182,13 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
 
         <ScrollView key={step} style={s.viewport} contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false} bounces={false} keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag" onLayout={({ nativeEvent: { layout } }) => {
-            setFrame({ width: layout.width, height: layout.height });
-          }}>
-          <Animated.View style={[s.body, compact && s.compact, {
-            opacity: transition, transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
-          }]}>
-            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={s.title}>{titles[page]}</Text>
+          keyboardDismissMode="on-drag" onLayout={event => setHeight(event.nativeEvent.layout.height)}>
+          <View style={[s.body, height < 540 && s.short, compact && s.compact, pickingTime && s.clockBody]}>
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, compact && s.smallTitle]}>
+              {titles[page]}
+            </Text>
             {pickingTime && (
-              <StartClock size={dialSize} clock={clock} today={now} start={start}
+              <StartClock clock={clock} today={now} start={start}
                 part={page as ClockPart} onPart={go} onChange={setClock} />
             )}
             {page === 'goal' && <>
@@ -229,7 +211,7 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
               </Text>
             </>}
             {page === 'stake' && <>
-              <AmountPicker kind="stake" value={amount} onChange={setAmount} />
+              <AmountPicker kind="stake" value={amount} onChange={setAmount} compact={compact} />
               <Text style={[s.hint, !stake && ui.error]} accessibilityLiveRegion="polite">
                 {stake ? `₹${minStake} minimum · Demo funds only` : `Enter at least ₹${minStake} in whole rupees.`}
               </Text>
@@ -237,10 +219,10 @@ function NewPact({ token, onCreated }: { token: string; onCreated: () => void })
                 retry={() => void wallet.refetch()} />
             </>}
             {page === 'review' && goal && stake != null && (
-              <ReviewPact start={start} now={now} goal={goal} stake={stake} accepted={accepted}
+              <ReviewPact start={start} now={now} goal={goal} stake={stake} accepted={accepted} compact={compact}
                 disabled={create.isPending} onAccept={() => setAccepted(!accepted)} />
             )}
-          </Animated.View>
+          </View>
         </ScrollView>
 
         <View style={s.footer}>
@@ -270,8 +252,11 @@ const useStyles = createThemedStyles(({ colors, ui }) => StyleSheet.create({
   viewport: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center' },
   body: { gap: 24, paddingVertical: 12 },
-  compact: { gap: 12, paddingVertical: 4 },
+  short: { gap: 12, paddingVertical: 4 },
+  compact: { gap: 6, paddingVertical: 2 },
+  clockBody: { flexGrow: 1, justifyContent: 'center' },
   title: { ...ui.title, textAlign: 'center', fontSize: 28 },
+  smallTitle: { fontSize: 24 },
   options: { flexDirection: 'row', backgroundColor: colors.surface, padding: 4, borderRadius: 28 },
   option: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 24, minHeight: 46 },
   optionText: { color: colors.muted, fontWeight: '700', fontSize: 16 },
